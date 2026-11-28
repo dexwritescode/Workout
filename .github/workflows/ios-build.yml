@@ -64,7 +64,7 @@ jobs:
   build:
     name: build
     needs: [ changes, compile ]
-    if: always()
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
       - name: Require every job to pass or be skipped as doc-only

@@ -125,7 +125,7 @@ jobs:
   test-passed:
     name: test-passed
     needs: [ changes, test ]
-    if: always()
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
       - name: Require every job to pass or be skipped as doc-only

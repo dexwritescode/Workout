@@ -1,0 +1,39 @@
+name: Release
+
+# A merged PR creates a GitHub release only when labelled release:patch,
+# release:minor or release:major (release:skip, or no label, does nothing).
+# A manual run releases a patch.
+#
+# Tag-only: the action creates the tag and release notes but does not write the
+# version back to the repo. Xcode's MARKETING_VERSION is bumped by hand in the
+# PR that is labelled for release, so the app and the tag agree.
+
+on:
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: read
+
+jobs:
+  release:
+    if: ${{ github.ref == 'refs/heads/main' }}
+    concurrency:
+      group: release
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    steps:
+      - uses: dexwritescode/release-on-merge-action@v1.4.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          initial-version: '0.1.0'
+          version-increment-strategy: ${{ github.event_name == 'push' && 'norelease' || 'patch' }}
+          generate-release-notes: true
+          use-label-strategy: true
+          label-major: 'release:major'
+          label-minor: 'release:minor'
+          label-patch: 'release:patch'
+          label-skip: 'release:skip'

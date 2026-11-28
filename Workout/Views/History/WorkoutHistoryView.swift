@@ -50,6 +50,7 @@ struct WorkoutHistoryView: View {
                                 sessionRow(session)
                             }
                             .buttonStyle(.plain)
+                            .accessibilityIdentifier("historySessionRow")
                         }
                     }
                 }
@@ -67,6 +68,7 @@ struct WorkoutHistoryView: View {
                         .font(.system(size: 15))
                         .foregroundStyle(AppStyle.Colors.textSecondary)
                 }
+                .accessibilityIdentifier("progressButton")
             }
         }
     }

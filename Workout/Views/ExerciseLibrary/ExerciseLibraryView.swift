@@ -206,6 +206,7 @@ struct ExerciseLibraryView: View {
                 )
                 .contentTransition(.symbolEffect(.replace))
         }
+        .accessibilityIdentifier("exerciseFilterMenu")
     }
 
     // MARK: - Exercise Row

@@ -40,6 +40,7 @@ struct ExerciseDetailView: View {
                 } label: {
                     Image(systemName: "chart.line.uptrend.xyaxis")
                 }
+                .accessibilityIdentifier("exerciseHistoryButton")
             }
         }
         .onAppear {

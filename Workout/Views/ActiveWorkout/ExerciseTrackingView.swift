@@ -133,6 +133,7 @@ struct ExerciseTrackingView: View {
                     } label: {
                         Image(systemName: "info.circle")
                     }
+                    .accessibilityIdentifier("exerciseInfoButton")
                 }
             }
             ToolbarItem(placement: .primaryAction) {
@@ -141,6 +142,7 @@ struct ExerciseTrackingView: View {
                 } label: {
                     Image(systemName: "scalemass")
                 }
+                .accessibilityIdentifier("plateCalculatorButton")
                 .disabled(weight <= 0)
             }
         }
@@ -274,11 +276,14 @@ struct ExerciseTrackingView: View {
                             completedRow(index: i, set: s!)
                         }
                         .buttonStyle(.plain)
+                        .accessibilityIdentifier("completedSetRow")
                         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                             deleteSwipeButton { deleteSet(s!) }
                         }
                     } else {
                         futureRow(index: i)
+                            .accessibilityElement(children: .combine)
+                            .accessibilityIdentifier("futureSetRow")
                             .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                                 deleteSwipeButton { deleteExtraRow() }
                             }
@@ -337,12 +342,14 @@ struct ExerciseTrackingView: View {
                 .keyboardType(.decimalPad)
                 .frame(maxWidth: .infinity)
                 .setValueFieldStyle()
+                .accessibilityIdentifier("setWeightInput")
 
             // Reps input
             TextField("0", value: $reps, format: .number)
                 .keyboardType(.numberPad)
                 .frame(maxWidth: .infinity)
                 .setValueFieldStyle()
+                .accessibilityIdentifier("setRepsInput")
         }
         .padding(.horizontal, 16)
         .frame(height: SetsListRowMetrics.height)
@@ -412,12 +419,14 @@ struct ExerciseTrackingView: View {
                 .foregroundStyle(weight > 0 ? AppStyle.Colors.text : AppStyle.Colors.textTertiary)
                 .contentShape(Rectangle())
                 .onTapGesture { isCurrentRowEditing = true }
+                .accessibilityIdentifier("currentSetWeight")
 
             Text("\(Int(reps))")
                 .frame(maxWidth: .infinity)
                 .setValueFieldStyle()
                 .contentShape(Rectangle())
                 .onTapGesture { isCurrentRowEditing = true }
+                .accessibilityIdentifier("currentSetReps")
         }
         .padding(.horizontal, 16)
         .frame(height: SetsListRowMetrics.height)

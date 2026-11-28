@@ -4,11 +4,13 @@ name: iOS Test
 # removed or renamed without touching repo settings. Doc-only changes skip the device
 # matrix but the gate still reports, so doc-only PRs are never blocked.
 #
-# Devices:
-#   PR with release:skip or no release label      → iPhone 18 Pro Max
-#   PR labelled release:patch / :minor / :major   → iPhone 18 Pro Max + iPhone 17e
-#   push to main                                  → iPhone 18 Pro Max + iPhone 17e
-# Adding or removing a label re-runs the tests so the device set follows the label.
+# What runs:
+#   PR with release:skip or no release label     → unit tests only, iPhone 18 Pro Max
+#   PR labelled release:patch / :minor / :major  → unit + UI tests, iPhone 18 Pro Max + iPhone 17e,
+#                                                  simulator boots while the app compiles
+#   push to main                                 → unit + UI tests, iPhone 18 Pro Max + iPhone 17e
+# UI tests for non-release PRs run locally before pushing.
+# Adding or removing a label re-runs the tests so the plan follows the label.
 
 on:
   push:
@@ -28,6 +30,8 @@ jobs:
     outputs:
       code: ${{ steps.diff.outputs.code }}
       devices: ${{ steps.devices.outputs.devices }}
+      ui-tests: ${{ steps.devices.outputs.ui-tests }}
+      preboot: ${{ steps.devices.outputs.preboot }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -43,23 +47,26 @@ jobs:
           EVENT: ${{ github.event_name }}
           LABELS: ${{ join(github.event.pull_request.labels.*.name, ' ') }}
         run: |
-          releasing=false
-          if [ "$EVENT" != "pull_request" ]; then
-            releasing=true
-          else
-            for label in $LABELS; do
-              case "$label" in
-                release:patch|release:minor|release:major) releasing=true ;;
-              esac
-            done
-          fi
-          if [ "$releasing" = true ]; then
+          release_pr=false
+          for label in $LABELS; do
+            case "$label" in
+              release:patch|release:minor|release:major) release_pr=true ;;
+            esac
+          done
+          if [ "$EVENT" != "pull_request" ] || [ "$release_pr" = true ]; then
             devices='["iPhone 18 Pro Max","iPhone 17e"]'
+            ui_tests=true
           else
             devices='["iPhone 18 Pro Max"]'
+            ui_tests=false
           fi
-          echo "Testing on: $devices"
-          echo "devices=$devices" >> "$GITHUB_OUTPUT"
+          preboot=$release_pr
+          echo "Testing on: $devices · UI tests: $ui_tests · pre-boot simulator: $preboot"
+          {
+            echo "devices=$devices"
+            echo "ui-tests=$ui_tests"
+            echo "preboot=$preboot"
+          } >> "$GITHUB_OUTPUT"
 
   test:
     name: Test · ${{ matrix.device }}
@@ -89,12 +96,30 @@ jobs:
       - name: Create signing config
         run: cp -f Config/Signing.xcconfig.example Config/Signing.xcconfig
 
+      - name: Find the ${{ matrix.device }} simulator
+        id: sim
+        env:
+          DEVICE: ${{ matrix.device }}
+        run: |
+          udid=$(xcrun simctl list devices available -j | jq -r --arg name "$DEVICE" '
+            .devices | to_entries | map(select(.key | test("iOS-27-2"))) | .[].value[]
+            | select(.name == $name) | .udid' | head -1)
+          [ -n "$udid" ] || { echo "No iOS 27.2 simulator named $DEVICE"; exit 1; }
+          echo "udid=$udid" >> "$GITHUB_OUTPUT"
+
+      - name: Boot simulator in the background while the app compiles
+        if: needs.changes.outputs.preboot == 'true'
+        run: xcrun simctl boot "${{ steps.sim.outputs.udid }}" &
+
       - name: Test on ${{ matrix.device }}
+        env:
+          ONLY_TESTING: ${{ needs.changes.outputs.ui-tests != 'true' && '-only-testing:WorkoutTests' || '' }}
         run: |
           xcodebuild test \
             -project Workout.xcodeproj \
             -scheme Workout \
-            -destination "platform=iOS Simulator,name=${{ matrix.device }}" \
+            -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.udid }}" \
+            $ONLY_TESTING \
             CODE_SIGNING_ALLOWED=NO
 
   test-passed:

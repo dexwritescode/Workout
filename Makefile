@@ -43,6 +43,10 @@ test-ui: ## UI tests only, incremental (~5 min)
 		-only-testing:WorkoutUITests \
 		CODE_SIGNING_ALLOWED=NO
 
+.PHONY: walkthrough
+walkthrough: ## Tap through the whole app with screenshots + accessibility audit (local only, ~20-30 min)
+	scripts/walkthrough.sh
+
 # ── Run ───────────────────────────────────────────────────────────────────────
 
 .PHONY: run

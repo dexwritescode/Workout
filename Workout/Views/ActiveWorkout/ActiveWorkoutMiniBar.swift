@@ -20,6 +20,7 @@ struct ActiveWorkoutMiniBar: View {
             content
         }
         .buttonStyle(.plain)
+        .accessibilityIdentifier("activeWorkoutMiniBar")
     }
 
     @ViewBuilder

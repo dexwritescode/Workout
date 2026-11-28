@@ -1,26 +1,38 @@
 name: iOS Test
 
+# Branch protection requires only the `test-passed` gate job, so devices can be added,
+# removed or renamed without touching repo settings. Doc-only changes skip the device
+# matrix but the gate still reports, so doc-only PRs are never blocked.
+
 on:
   push:
     branches: [ "main" ]
-    paths-ignore:
-      - '**.md'
-      - 'docs/**'
-      - 'Makefile'
   pull_request:
     branches: [ "main" ]
-    paths-ignore:
-      - '**.md'
-      - 'docs/**'
-      - 'Makefile'
 
 concurrency:
   group: test-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  changes:
+    name: Detect changes
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Check for non-doc changes
+        id: diff
+        run: .github/scripts/has-code-changes.sh "${{ github.event.pull_request.base.sha || github.event.before }}"
+
   test:
     name: Test · ${{ matrix.device }}
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: xcode-27
     strategy:
       fail-fast: false
@@ -56,3 +68,19 @@ jobs:
             -scheme Workout \
             -destination "platform=iOS Simulator,name=${{ matrix.device }}" \
             CODE_SIGNING_ALLOWED=NO
+
+  test-passed:
+    name: test-passed
+    needs: [ changes, test ]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every job to pass or be skipped as doc-only
+        run: |
+          [ "${{ needs.changes.result }}" = "success" ] || { echo "Change detection did not succeed"; exit 1; }
+          for result in ${{ join(needs.*.result, ' ') }}; do
+            case "$result" in
+              success|skipped) ;;
+              *) echo "A required job finished with: $result"; exit 1 ;;
+            esac
+          done

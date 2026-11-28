@@ -1,6 +1,6 @@
 PROJECT := Workout.xcodeproj
 SCHEME  := Workout
-SIM     := iPhone 17 Pro
+SIM     := iPhone 18 Pro
 BUNDLE  := com.example.Workout
 
 .DEFAULT_GOAL := help

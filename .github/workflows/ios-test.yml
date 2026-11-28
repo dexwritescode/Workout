@@ -21,13 +21,13 @@ concurrency:
 jobs:
   test:
     name: Test · ${{ matrix.device }}
-    runs-on: macos-26
+    runs-on: xcode-27
     strategy:
       fail-fast: false
       matrix:
         device:
-          - "iPhone 17 Pro Max"
-          - "iPhone 17 Pro"
+          - "iPhone 18 Pro Max"
+          - "iPhone 18 Pro"
           - "iPhone 17"
           - "iPhone 17e"
 
@@ -44,7 +44,7 @@ jobs:
             deriveddata-${{ runner.os }}-
 
       - name: Select Xcode
-        run: sudo xcode-select -s /Applications/Xcode_26.6.app
+        run: sudo xcode-select -s /Applications/Xcode_27.2.app
 
       - name: Create signing config
         run: cp -f Config/Signing.xcconfig.example Config/Signing.xcconfig

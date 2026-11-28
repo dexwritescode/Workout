@@ -21,20 +21,20 @@ final class WorkoutTemplate {
     var isPreBuilt: Bool
 
     /// Stored as a raw String (not the enum directly) for #Predicate compatibility — same
-    /// convention as MuscleGroup/WeightUnit/WorkoutStartMode elsewhere in the model layer.
+    /// convention as MuscleGroup/WeightUnit elsewhere in the model layer.
     /// nil means a real, permanent, user-visible template.
     var draftKindRaw: String? = nil
     var createdDate: Date
     var lastUsedDate: Date?
 
-    /// The real template this draft's exercises were last loaded from, if any (nil after a fresh
-    /// AI generation). Meaningful only for the `.workoutStaging` draft.
+    /// The real template this draft's exercises were last loaded from, if any (nil for a blank or
+    /// hand-built plan). Meaningful only for the `.workoutStaging` draft.
     var sourceTemplateID: UUID? = nil
     var timesStarted: Int = 0
 
     /// Which weekday the day-template schedule system last auto-populated the draft for, if any.
-    /// `nil` means whatever's currently staged was placed there by the user (Load Template,
-    /// Regenerate, or hand-edits) — distinguishes an auto-load from a deliberate same-day
+    /// `nil` means whatever's currently staged was placed there by the user (Load Template or
+    /// hand-edits) — distinguishes an auto-load from a deliberate same-day
     /// override so the next appear's schedule check doesn't silently clobber it. Meaningful only
     /// for the `.workoutStaging` draft.
     var autoLoadedForWeekday: Int? = nil
@@ -63,7 +63,7 @@ final class WorkoutTemplate {
         self.exercises = []
     }
 
-    // MARK: - Staging rows (Smart Workout draft + Template Editor scratch buffer)
+    // MARK: - Staging rows (workout draft + Template Editor scratch buffer)
 
     enum TemplateKind: String, Codable {
         case workoutStaging
@@ -85,7 +85,7 @@ final class WorkoutTemplate {
         return try? context.fetch(descriptor).first
     }
 
-    /// Returns the single scratch template used to stage either the Smart Workout draft or the
+    /// Returns the single scratch template used to stage either the workout draft or the
     /// Template Editor's in-progress edits, depending on `kind`. Created lazily on first use,
     /// never seeded at launch. `draftKind` is set on the object before it is ever inserted/saved,
     /// so there is no persisted state where a staging row exists with `draftKind == nil`.
@@ -145,24 +145,10 @@ final class WorkoutTemplate {
         }
     }
 
-    /// Rebuilds this template's exercises from a fresh AI generation, discarding whatever was
-    /// staged before. Clears `sourceTemplateID` since this content has no real-template source.
-    func rebuildExercises(from workout: WorkoutEngine.GeneratedWorkout, context: ModelContext) {
+    /// Empties the draft back to a blank plan with no source or schedule tracking.
+    func clearDraft(context: ModelContext) {
         clearExercises(context: context)
-
-        for (index, suggestion) in workout.exercises.enumerated() {
-            let te = TemplateExercise(
-                order: index,
-                targetSets: suggestion.targetSets,
-                targetReps: suggestion.targetReps
-            )
-            te.exercise = suggestion.exercise
-            te.targetWeight = suggestion.suggestedWeight
-            te.template = self
-            context.insert(te)
-        }
-
-        name = workout.name
+        name = "Draft"
         sourceTemplateID = nil
         autoLoadedForWeekday = nil
     }

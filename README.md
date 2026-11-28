@@ -10,7 +10,7 @@ Offline-first workout tracking app for iPhone. No account, no cloud, no subscrip
 
 **Workout planning**
 - Create, edit, and delete workout templates with per-set weight and rep targets
-- Three ways to start a workout: Smart Workout (generated from your recovery state and training split), Day Template (a fixed template per weekday), or Freeform (start blank and pick exercises)
+- Weekly schedule: today's assigned template loads automatically; otherwise start blank, load any template, or pick exercises
 - Review and adjust the workout before starting it
 - Add exercises mid-session without modifying the underlying template
 
@@ -38,8 +38,7 @@ Offline-first workout tracking app for iPhone. No account, no cloud, no subscrip
 
 **Settings**
 - Weight unit (kg / lb)
-- Workout start mode and weekly template schedule
-- Training split preference
+- Weekly template schedule
 - Default rest time
 - Plate configuration
 - Daily workout reminders

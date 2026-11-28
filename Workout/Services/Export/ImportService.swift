@@ -107,7 +107,6 @@ struct ImportService {
             if let existing = try? modelContext.fetch(settingsDescriptor).first {
                 existing.weightUnit = settingsExport.weightUnit
                 existing.defaultRestTime = settingsExport.defaultRestTime
-                existing.preferredSplitType = settingsExport.preferredSplitType
                 settingsImported = true
             }
         }

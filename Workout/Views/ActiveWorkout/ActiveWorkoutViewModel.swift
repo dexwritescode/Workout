@@ -62,7 +62,7 @@ final class ActiveWorkoutViewModel {
 
         // Deep-copy the template/draft's exercises into new, unattached rows (te.template = nil,
         // same convention addExercise() uses below) rather than holding live references. This
-        // decouples the running session from the draft entirely — editing/regenerating/loading
+        // decouples the running session from the draft entirely — editing/loading
         // the draft while this workout is active can't corrupt what's being tracked here.
         if let template {
             sessionExercises = template.exercises

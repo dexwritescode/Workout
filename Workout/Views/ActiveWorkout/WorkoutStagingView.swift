@@ -3,8 +3,8 @@
 //  WorkoutStagingView.swift
 //  Workout
 //
-//  Unified workout-starting flow: generate, load a template, edit freely, start — all against
-//  the single draft WorkoutTemplate.
+//  Unified workout-starting flow: today's scheduled template (or a blank plan), load a template,
+//  edit freely, start — all against the single draft WorkoutTemplate.
 //
 
 import SwiftUI
@@ -14,32 +14,14 @@ struct WorkoutStagingView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(ActiveWorkoutCoordinator.self) private var coordinator
 
-    @Query private var recoveryStates: [MuscleRecoveryState]
-    @Query(sort: \Exercise.name) private var allExercises: [Exercise]
-    @Query(
-        filter: #Predicate<WorkoutSession> { $0.isCompleted },
-        sort: \WorkoutSession.startTime,
-        order: .reverse
-    ) private var recentSessions: [WorkoutSession]
-    @Query private var settings: [UserSettings]
     @Query private var dayAssignments: [DayTemplateAssignment]
 
     @State private var draft: WorkoutTemplate?
     @State private var isDirty = false
-    @State private var selectedSplit: SplitType = .pushPullLegs
     @State private var showTemplateEntry = false
     @State private var showAddExercise = false
     @State private var exerciseToEdit: TemplateExercise?
-    @State private var showRegenerateConfirm = false
     @State private var pendingTemplateLoad: WorkoutTemplate?
-
-    private var currentSplit: SplitType {
-        settings.first?.splitType ?? .pushPullLegs
-    }
-
-    private var currentMode: WorkoutStartMode {
-        settings.first?.workoutStartMode ?? .smart
-    }
 
     private var todaysAssignment: DayTemplateAssignment? {
         let today = Weekday.today.rawValue
@@ -54,13 +36,8 @@ struct WorkoutStagingView: View {
         VStack(spacing: 0) {
             ScrollView {
                 VStack(spacing: 20) {
-                    if currentMode == .smart && draft?.sourceTemplateID == nil {
-                        splitPicker
-                            .padding(.horizontal, 16)
-                    }
-
                     if sortedExercises.isEmpty {
-                        generatePrompt
+                        emptyState
                             .padding(.horizontal, 16)
                             .transition(.opacity)
                     } else {
@@ -110,12 +87,6 @@ struct WorkoutStagingView: View {
             }
         }
         .onAppear {
-            // Only seed from the saved default on the very first appear — onAppear refires on
-            // every tab reselect now that this view is the tab root, and unconditionally
-            // resetting here would silently discard whatever split the user picked this session.
-            if self.draft == nil {
-                selectedSplit = currentSplit
-            }
             let draft = WorkoutTemplate.stagingTemplate(kind: .workoutStaging, in: modelContext)
             self.draft = draft
             refreshIfNeeded(draft)
@@ -149,12 +120,6 @@ struct WorkoutStagingView: View {
         .sheet(item: $exerciseToEdit) { te in
             TemplateExerciseEditorView(templateExercise: te, onSave: { isDirty = true })
         }
-        .alert("Regenerate workout?", isPresented: $showRegenerateConfirm) {
-            Button("Regenerate", role: .destructive) { generateAndRebuild() }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("This discards the current plan.")
-        }
         .alert(
             "Load Template?",
             isPresented: Binding(
@@ -175,71 +140,29 @@ struct WorkoutStagingView: View {
         }
     }
 
-    // MARK: - Split Picker
+    // MARK: - Empty State
 
-    private var splitPicker: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Training Split")
-                .sectionHeader()
-
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
-                    ForEach(SplitType.allCases) { split in
-                        Button {
-                            selectedSplit = split
-                            regenerateTapped()
-                        } label: {
-                            Text(split.rawValue)
-                                .font(.system(size: 13, weight: .semibold))
-                                .foregroundStyle(selectedSplit == split ? AppStyle.Colors.brand : AppStyle.Colors.textSecondary)
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 6)
-                                .background(selectedSplit == split ? AppStyle.Colors.brand.opacity(0.12) : AppStyle.Colors.surface2)
-                                .clipShape(Capsule())
-                                .overlay(
-                                    Capsule()
-                                        .stroke(selectedSplit == split ? AppStyle.Colors.brand : AppStyle.Colors.borderStrong, lineWidth: 1)
-                                )
-                        }
-                        .accessibilityAddTraits(selectedSplit == split ? [.isSelected] : [])
-                    }
-                }
-            }
-        }
-    }
-
-    // MARK: - Generate Prompt
-
-    private var emptyStateMessage: String {
-        switch currentMode {
-        case .smart:
-            return "Tap Generate to create a workout\nbased on your recovery status."
-        case .dayTemplate:
-            return "No template scheduled for today.\nTap Templates above to load one."
-        case .freeform:
-            return "Tap Templates above to load one."
-        }
-    }
-
-    private var generatePrompt: some View {
+    private var emptyState: some View {
         VStack(spacing: 16) {
-            Image(systemName: currentMode == .smart ? "sparkles" : "calendar")
+            Image(systemName: "calendar")
                 .font(.system(size: AppStyle.IconSize.hero))
                 .foregroundStyle(AppStyle.Colors.textTertiary)
 
-            Text(emptyStateMessage)
+            Text("No template scheduled for today.")
                 .font(.system(size: 15))
                 .foregroundStyle(AppStyle.Colors.textSecondary)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity)
 
-            if currentMode == .smart {
-                Button {
-                    generateAndRebuild()
-                } label: {
-                    Label("Generate Workout", systemImage: "sparkles")
-                }
-                .buttonStyle(PrimaryActionButtonStyle())
+            Button {
+                showTemplateEntry = true
+            } label: {
+                Label("Load Template", systemImage: "list.bullet.rectangle")
+            }
+            .buttonStyle(PrimaryActionButtonStyle())
+
+            AddExerciseButton {
+                showAddExercise = true
             }
         }
         .padding(.vertical, 32)
@@ -295,19 +218,6 @@ struct WorkoutStagingView: View {
                 showAddExercise = true
             }
 
-            if currentMode == .smart {
-                Button {
-                    regenerateTapped()
-                } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: "arrow.clockwise")
-                            .font(.system(size: 14))
-                        Text("Regenerate")
-                    }
-                    .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(SecondaryButtonStyle())
-            }
         }
     }
 
@@ -389,67 +299,28 @@ struct WorkoutStagingView: View {
 
     // MARK: - Actions
 
-    /// Populates the draft on appear, branching on the user's chosen start mode.
+    /// Populates the draft on appear: loads today's scheduled template, or clears a stale
+    /// auto-load from an earlier day back to a blank plan. Never touches a plan the user loaded
+    /// or edited themselves today (`autoLoadedForWeekday == nil` with exercises staged).
     private func refreshIfNeeded(_ draft: WorkoutTemplate) {
-        switch currentMode {
-        case .smart:
-            // Refreshes an untouched AI suggestion against live recovery — never touches a
-            // template-sourced or user-edited draft.
-            if draft.exercises.isEmpty {
-                generateAndRebuild()
-            } else if draft.sourceTemplateID == nil && !isDirty {
-                generateAndRebuild()
-            }
+        let today = Weekday.today.rawValue
+        guard draft.autoLoadedForWeekday != today else { return }
 
-        case .dayTemplate:
-            let today = Weekday.today.rawValue
-            if let assigned = todaysAssignment?.template {
-                if draft.autoLoadedForWeekday != today {
-                    // A stale prior-day auto-load, or an empty draft, is safe to replace. If
-                    // autoLoadedForWeekday is nil and the draft is non-empty, it's the user's
-                    // manual override — leave it alone rather than clobbering it.
-                    if draft.autoLoadedForWeekday != nil || draft.exercises.isEmpty {
-                        withAnimation(.easeInOut(duration: 0.3)) {
-                            draft.loadExercises(from: assigned, context: modelContext)
-                            draft.autoLoadedForWeekday = today
-                            isDirty = false
-                        }
-                    }
+        if let assigned = todaysAssignment?.template {
+            // A stale prior-day auto-load, or an empty draft, is safe to replace.
+            if draft.autoLoadedForWeekday != nil || draft.exercises.isEmpty {
+                withAnimation(.easeInOut(duration: 0.3)) {
+                    draft.loadExercises(from: assigned, context: modelContext)
+                    draft.autoLoadedForWeekday = today
+                    isDirty = false
                 }
-            } else if draft.autoLoadedForWeekday != nil, settings.first?.dayTemplateFallbackMode == .smart {
-                // No assignment for today and a stale auto-loaded remnant is sitting in the
-                // draft — the fallback says regenerate.
-                generateAndRebuild()
             }
-            // .freeform fallback, or a manual override/already-empty draft → always leave alone.
-
-        case .freeform:
-            break // No automation, regardless of draft state.
-        }
-    }
-
-    private func generateAndRebuild() {
-        guard let draft else { return }
-        let workout = WorkoutEngine.generateWorkout(
-            splitType: selectedSplit,
-            recoveryStates: recoveryStates,
-            allExercises: allExercises,
-            recentSessions: Array(recentSessions.prefix(10))
-        )
-        withAnimation(.easeInOut(duration: 0.3)) {
-            draft.rebuildExercises(from: workout, context: modelContext)
-            isDirty = false
-        }
-    }
-
-    /// Regenerate is always available; only confirms when discarding something other than a
-    /// fresh, untouched generation — that includes a loaded template, even though loading one
-    /// doesn't itself mark the draft dirty.
-    private func regenerateTapped() {
-        if isDirty || draft?.sourceTemplateID != nil {
-            showRegenerateConfirm = true
-        } else {
-            generateAndRebuild()
+        } else if draft.autoLoadedForWeekday != nil {
+            // Yesterday's auto-loaded template, with nothing scheduled today → blank plan.
+            withAnimation(.easeInOut(duration: 0.3)) {
+                draft.clearDraft(context: modelContext)
+                isDirty = false
+            }
         }
     }
 

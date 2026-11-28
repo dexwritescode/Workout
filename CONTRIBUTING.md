@@ -4,7 +4,7 @@
 
 **Pattern**: MVVM + Services — `SwiftData Models → Services → @Observable ViewModels → SwiftUI Views`
 
-iOS 17+. One external dependency: [`MuscleMap`](https://github.com/ShengHuaWu/MuscleMap) (SPM) for the interactive muscle silhouette view.
+iOS 27+, built with Xcode 27. One external dependency: [`MuscleMap`](https://github.com/ShengHuaWu/MuscleMap) (SPM) for the interactive muscle silhouette view.
 
 ### Data layer (SwiftData, 9 models)
 
@@ -67,7 +67,7 @@ xcodebuild -scheme Workout -configuration Debug -sdk iphonesimulator \
 
 # Run tests (always use clean to avoid stale derived data masking failures)
 xcodebuild clean test -scheme Workout \
-  -destination "platform=iOS Simulator,name=iPhone 17 Pro" \
+  -destination "platform=iOS Simulator,name=iPhone 18 Pro" \
   CODE_SIGNING_ALLOWED=NO -project Workout.xcodeproj
 ```
 

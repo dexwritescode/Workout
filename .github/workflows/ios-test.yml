@@ -1,35 +1,75 @@
 name: iOS Test
 
+# Branch protection requires only the `test-passed` gate job, so devices can be added,
+# removed or renamed without touching repo settings. Doc-only changes skip the device
+# matrix but the gate still reports, so doc-only PRs are never blocked.
+#
+# Devices:
+#   PR with release:skip or no release label      → iPhone 18 Pro Max
+#   PR labelled release:patch / :minor / :major   → iPhone 18 Pro Max + iPhone 17e
+#   push to main                                  → iPhone 18 Pro Max + iPhone 17e
+# Adding or removing a label re-runs the tests so the device set follows the label.
+
 on:
   push:
     branches: [ "main" ]
-    paths-ignore:
-      - '**.md'
-      - 'docs/**'
-      - 'Makefile'
   pull_request:
     branches: [ "main" ]
-    paths-ignore:
-      - '**.md'
-      - 'docs/**'
-      - 'Makefile'
+    types: [ opened, synchronize, reopened, labeled, unlabeled ]
 
 concurrency:
   group: test-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  changes:
+    name: Detect changes
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+      devices: ${{ steps.devices.outputs.devices }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Check for non-doc changes
+        id: diff
+        run: .github/scripts/has-code-changes.sh "${{ github.event.pull_request.base.sha || github.event.before }}"
+
+      - name: Pick devices from the release label
+        id: devices
+        env:
+          EVENT: ${{ github.event_name }}
+          LABELS: ${{ join(github.event.pull_request.labels.*.name, ' ') }}
+        run: |
+          releasing=false
+          if [ "$EVENT" != "pull_request" ]; then
+            releasing=true
+          else
+            for label in $LABELS; do
+              case "$label" in
+                release:patch|release:minor|release:major) releasing=true ;;
+              esac
+            done
+          fi
+          if [ "$releasing" = true ]; then
+            devices='["iPhone 18 Pro Max","iPhone 17e"]'
+          else
+            devices='["iPhone 18 Pro Max"]'
+          fi
+          echo "Testing on: $devices"
+          echo "devices=$devices" >> "$GITHUB_OUTPUT"
+
   test:
     name: Test · ${{ matrix.device }}
-    runs-on: macos-26
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: xcode-27
     strategy:
       fail-fast: false
       matrix:
-        device:
-          - "iPhone 17 Pro Max"
-          - "iPhone 17 Pro"
-          - "iPhone 17"
-          - "iPhone 17e"
+        device: ${{ fromJSON(needs.changes.outputs.devices) }}
 
     steps:
       - uses: actions/checkout@v7
@@ -44,7 +84,7 @@ jobs:
             deriveddata-${{ runner.os }}-
 
       - name: Select Xcode
-        run: sudo xcode-select -s /Applications/Xcode_26.6.app
+        run: sudo xcode-select -s /Applications/Xcode_27.2.app
 
       - name: Create signing config
         run: cp -f Config/Signing.xcconfig.example Config/Signing.xcconfig
@@ -56,3 +96,19 @@ jobs:
             -scheme Workout \
             -destination "platform=iOS Simulator,name=${{ matrix.device }}" \
             CODE_SIGNING_ALLOWED=NO
+
+  test-passed:
+    name: test-passed
+    needs: [ changes, test ]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every job to pass or be skipped as doc-only
+        run: |
+          [ "${{ needs.changes.result }}" = "success" ] || { echo "Change detection did not succeed"; exit 1; }
+          for result in ${{ join(needs.*.result, ' ') }}; do
+            case "$result" in
+              success|skipped) ;;
+              *) echo "A required job finished with: $result"; exit 1 ;;
+            esac
+          done

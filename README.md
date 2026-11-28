@@ -10,11 +10,14 @@ Offline-first workout tracking app for iPhone. No account, no cloud, no subscrip
 
 **Workout planning**
 - Create, edit, and delete workout templates with per-set weight and rep targets
-- Smart Workout — generates a session from your current recovery state and training split
+- Three ways to start a workout: Smart Workout (generated from your recovery state and training split), Day Template (a fixed template per weekday), or Freeform (start blank and pick exercises)
+- Review and adjust the workout before starting it
 - Add exercises mid-session without modifying the underlying template
 
 **Active workout**
 - Set-by-set logging with weight, reps, and completion tracking
+- Last-session context for each exercise, with a progressive overload hint
+- Optional session notes when finishing a workout
 - Persistent mini-bar keeps your session accessible across all tabs
 - Rest timer that survives app backgrounding
 - Plate calculator for loading the bar
@@ -26,14 +29,16 @@ Offline-first workout tracking app for iPhone. No account, no cloud, no subscrip
 
 **History & analytics**
 - Full session history with per-exercise set breakdown
+- Per-exercise strength history with estimated 1RM chart
 - Weekly volume, muscle volume, 1RM trend, 12-week activity heatmap, and personal records
 
 **Exercise library**
-- 100+ exercises with muscle targets, difficulty ratings, and media images
+- 350 exercises with muscle targets, difficulty ratings, and media images
 - Searchable and filterable by muscle group and equipment
 
 **Settings**
 - Weight unit (kg / lb)
+- Workout start mode and weekly template schedule
 - Training split preference
 - Default rest time
 - Plate configuration
@@ -43,7 +48,7 @@ Offline-first workout tracking app for iPhone. No account, no cloud, no subscrip
 
 ## Requirements
 
-iOS 17+. No external accounts or network access required.
+iOS 27+. No external accounts or network access required.
 
 ## Development
 

@@ -8,7 +8,7 @@ import Foundation
 import SwiftData
 
 /// One row per weekday (7 total, seeded at first launch), mapping a day of the week to the
-/// template that should auto-load when `UserSettings.workoutStartMode == .dayTemplate`.
+/// template that auto-loads on the Workout tab on that weekday.
 @Model
 final class DayTemplateAssignment {
     @Attribute(.unique) var weekday: Int  // Weekday raw value

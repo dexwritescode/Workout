@@ -11,16 +11,7 @@ import SwiftUI
 import SwiftData
 
 struct WorkoutSettingsView: View {
-    @Query private var allSettings: [UserSettings]
     @Query private var dayAssignments: [DayTemplateAssignment]
-    @Environment(\.modelContext) private var modelContext
-
-    private var settings: UserSettings {
-        if let existing = allSettings.first { return existing }
-        let newSettings = UserSettings()
-        modelContext.insert(newSettings)
-        return newSettings
-    }
 
     private var scheduleSummary: String {
         let parts = Weekday.displayOrder.compactMap { weekday -> String? in
@@ -46,58 +37,14 @@ struct WorkoutSettingsView: View {
                 }
                 .padding(.bottom, 20)
 
-                settingsSection("Start Mode") {
-                    VStack(alignment: .leading, spacing: 2) {
-                        pickerRow("Mode") {
-                            Picker("Mode", selection: Binding(
-                                get: { settings.workoutStartMode },
-                                set: { settings.workoutStartMode = $0 }
-                            )) {
-                                ForEach(WorkoutStartMode.allCases) { mode in
-                                    Text(mode.title).tag(mode)
-                                }
-                            }
-                            .accessibilityIdentifier("workoutStartModePicker")
-                        }
-                        Text(settings.workoutStartMode.description)
-                            .font(.system(size: 13))
-                            .foregroundStyle(AppStyle.Colors.textTertiary)
-                            .padding(.horizontal, 16)
-                            .padding(.bottom, 8)
+                settingsSection("Schedule") {
+                    NavigationLink {
+                        WeeklyScheduleView()
+                    } label: {
+                        settingRowWithChevron(label: "Weekly Schedule", value: scheduleSummary)
                     }
-
-                    if settings.workoutStartMode == .dayTemplate {
-                        sectionDivider
-
-                        VStack(alignment: .leading, spacing: 2) {
-                            pickerRow("If No Template") {
-                                Picker("If No Template", selection: Binding(
-                                    get: { settings.dayTemplateFallbackMode },
-                                    set: { settings.dayTemplateFallbackMode = $0 }
-                                )) {
-                                    Text(WorkoutStartMode.smart.title).tag(WorkoutStartMode.smart)
-                                    Text(WorkoutStartMode.freeform.title).tag(WorkoutStartMode.freeform)
-                                }
-                            }
-                            .accessibilityIdentifier("dayTemplateFallbackModePicker")
-                            Text("What to do on a day with no scheduled template")
-                                .font(.system(size: 13))
-                                .foregroundStyle(AppStyle.Colors.textTertiary)
-                                .padding(.horizontal, 16)
-                                .padding(.bottom, 8)
-                        }
-
-                        sectionDivider
-
-                        NavigationLink {
-                            WeeklyScheduleView()
-                        } label: {
-                            settingRowWithChevron(label: "Weekly Schedule", value: scheduleSummary)
-                        }
-                        .buttonStyle(.plain)
-                    }
+                    .buttonStyle(.plain)
                 }
-                .animation(.easeInOut(duration: 0.3), value: settings.workoutStartMode)
             }
             .padding(.horizontal, 16)
         }

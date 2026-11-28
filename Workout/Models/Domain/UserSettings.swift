@@ -18,13 +18,7 @@ final class UserSettings {
     var defaultRestTime: Int            // seconds
     var notificationsEnabled: Bool
     var notificationTime: Date?
-    var preferredSplitType: String?     // SplitType raw value
     var createdDate: Date
-
-    var workoutStartModeRaw: String = WorkoutStartMode.smart.rawValue
-    /// Constrained to `.smart`/`.freeform` only (never `.dayTemplate`, to avoid recursion when
-    /// `.dayTemplate` has no assignment for today).
-    var dayTemplateFallbackModeRaw: String = WorkoutStartMode.smart.rawValue
 
     // Plate calculator
     var availablePlatesKg: [Double]
@@ -52,23 +46,5 @@ final class UserSettings {
     var unit: WeightUnit {
         get { WeightUnit(rawValue: weightUnit) ?? .kg }
         set { weightUnit = newValue.rawValue }
-    }
-    
-    var splitType: SplitType? {
-        get {
-            guard let raw = preferredSplitType else { return nil }
-            return SplitType(rawValue: raw)
-        }
-        set { preferredSplitType = newValue?.rawValue }
-    }
-
-    var workoutStartMode: WorkoutStartMode {
-        get { WorkoutStartMode(rawValue: workoutStartModeRaw) ?? .smart }
-        set { workoutStartModeRaw = newValue.rawValue }
-    }
-
-    var dayTemplateFallbackMode: WorkoutStartMode {
-        get { WorkoutStartMode(rawValue: dayTemplateFallbackModeRaw) ?? .smart }
-        set { dayTemplateFallbackModeRaw = (newValue == .dayTemplate ? .smart : newValue).rawValue }
     }
 }

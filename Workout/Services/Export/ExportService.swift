@@ -47,7 +47,6 @@ struct ExportService {
     struct SettingsExport: Codable {
         let weightUnit: String
         let defaultRestTime: Int
-        let preferredSplitType: String?
     }
     
     // MARK: - Export
@@ -100,8 +99,7 @@ struct ExportService {
         let settingsExport = userSettings.map { s in
             SettingsExport(
                 weightUnit: s.weightUnit,
-                defaultRestTime: s.defaultRestTime,
-                preferredSplitType: s.preferredSplitType
+                defaultRestTime: s.defaultRestTime
             )
         }
         

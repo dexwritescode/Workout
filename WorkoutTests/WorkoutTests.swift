@@ -87,18 +87,12 @@ struct EnumTests {
         #expect(DifficultyLevel.allCases.count == 3)
     }
     
-    @Test("SplitType has correct count")
-    func splitTypeCount() async throws {
-        #expect(SplitType.allCases.count == 4)
-    }
-    
     @Test("All enums are Identifiable")
     func enumsAreIdentifiable() async throws {
         // Should not crash - tests that id property exists
         let _ = MuscleGroup.biceps.id
         let _ = DifficultyLevel.beginner.id
         let _ = WeightUnit.kg.id
-        let _ = SplitType.fullBody.id
         
         // IDs should be stable
         #expect(MuscleGroup.biceps.id == MuscleGroup.biceps.id)
@@ -117,11 +111,6 @@ struct EnumTests {
         #expect(upperMuscles.contains(.lats))
         #expect(lowerMuscles.contains(.quadriceps))
         #expect(lowerMuscles.contains(.calves))
-    }
-
-    @Test("WorkoutStartMode has 3 cases")
-    func workoutStartModeCount() async throws {
-        #expect(WorkoutStartMode.allCases.count == 3)
     }
 
     @Test("Weekday has 7 cases matching Calendar.Component.weekday raw values")
@@ -544,40 +533,31 @@ struct WorkoutTemplateTests {
         #expect(missing == nil)
     }
 
-    @Test("rebuildExercises(from:) replaces existing rows and clears sourceTemplateID")
-    func rebuildExercisesReplacesRowsAndClearsSource() async throws {
+    @Test("clearDraft empties exercises and clears source and schedule tracking")
+    func clearDraftResetsToBlankPlan() async throws {
         let container = try Self.makeContainer()
         let context = container.mainContext
 
         let source = WorkoutTemplate(name: "Push Day A")
         context.insert(source)
-        let draft = WorkoutTemplate.stagingTemplate(kind: .workoutStaging, in: context)
-        draft.loadExercises(from: source, context: context) // give it a sourceTemplateID to clear
-
         let exercise = makeExercise(name: "Bench Press")
         context.insert(exercise)
-        let workout = WorkoutEngine.GeneratedWorkout(
-            name: "Push Day",
-            exercises: [
-                WorkoutEngine.SuggestedExercise(
-                    exercise: exercise,
-                    targetSets: 4,
-                    targetReps: 8,
-                    suggestedWeight: 60,
-                    reason: "chest — compound"
-                )
-            ],
-            targetMuscles: [.chest],
-            estimatedDuration: 30
-        )
+        let sourceTE = TemplateExercise(order: 0, targetSets: 3, targetReps: 10)
+        sourceTE.exercise = exercise
+        sourceTE.template = source
+        context.insert(sourceTE)
 
-        draft.rebuildExercises(from: workout, context: context)
+        let draft = WorkoutTemplate.stagingTemplate(kind: .workoutStaging, in: context)
+        draft.loadExercises(from: source, context: context)
+        draft.autoLoadedForWeekday = Weekday.monday.rawValue
 
-        #expect(draft.name == "Push Day")
+        draft.clearDraft(context: context)
+
+        #expect(draft.exercises.isEmpty)
+        #expect(draft.name == "Draft")
         #expect(draft.sourceTemplateID == nil)
-        #expect(draft.exercises.count == 1)
-        #expect(draft.exercises.first?.exercise?.name == "Bench Press")
-        #expect(draft.exercises.first?.targetSets == 4)
+        #expect(draft.autoLoadedForWeekday == nil)
+        #expect(source.exercises.count == 1, "Clearing the draft must not touch the source template")
     }
 
     @Test("loadExercises(from:) deep-copies without mutating the source template")
@@ -603,25 +583,6 @@ struct WorkoutTemplateTests {
         #expect(draft.exercises.first?.id != sourceTE.id, "Should be a distinct copy, not the same row")
         #expect(source.exercises.count == 1, "Source template's own exercises must be untouched")
         #expect(source.exercises.first?.id == sourceTE.id)
-    }
-
-    @Test("rebuildExercises(from:) clears autoLoadedForWeekday, marking the draft user-owned")
-    func rebuildExercisesClearsAutoLoadedForWeekday() async throws {
-        let container = try Self.makeContainer()
-        let context = container.mainContext
-
-        let draft = WorkoutTemplate.stagingTemplate(kind: .workoutStaging, in: context)
-        draft.autoLoadedForWeekday = Weekday.monday.rawValue
-
-        let workout = WorkoutEngine.GeneratedWorkout(
-            name: "Push Day",
-            exercises: [],
-            targetMuscles: [],
-            estimatedDuration: 30
-        )
-        draft.rebuildExercises(from: workout, context: context)
-
-        #expect(draft.autoLoadedForWeekday == nil)
     }
 
     @Test("loadExercises(from:) clears autoLoadedForWeekday, marking the draft user-owned")
@@ -972,7 +933,6 @@ struct UserSettingsTests {
         #expect(settings.defaultRestTime == 90)
         #expect(settings.notificationsEnabled == false)
         #expect(settings.notificationTime == nil)
-        #expect(settings.splitType == nil)
     }
     
     @Test("UserSettings type-safe computed properties work")
@@ -982,44 +942,8 @@ struct UserSettingsTests {
         settings.unit = .lbs
         #expect(settings.weightUnit == "Pounds")
         #expect(settings.unit == .lbs)
-        
-        settings.splitType = .pushPullLegs
-        #expect(settings.preferredSplitType == "Push/Pull/Legs")
-        #expect(settings.splitType == .pushPullLegs)
-        
-        settings.splitType = nil
-        #expect(settings.preferredSplitType == nil)
     }
 
-    @Test("UserSettings defaults to .smart start mode and fallback mode")
-    func settingsDefaultsToSmartMode() async throws {
-        let settings = UserSettings()
-
-        #expect(settings.workoutStartMode == .smart)
-        #expect(settings.dayTemplateFallbackMode == .smart)
-    }
-
-    @Test("workoutStartMode round-trips through all 3 cases")
-    func workoutStartModeRoundTrips() async throws {
-        let settings = UserSettings()
-
-        for mode in WorkoutStartMode.allCases {
-            settings.workoutStartMode = mode
-            #expect(settings.workoutStartMode == mode)
-            #expect(settings.workoutStartModeRaw == mode.rawValue)
-        }
-    }
-
-    @Test("dayTemplateFallbackMode clamps .dayTemplate to .smart to avoid recursion")
-    func dayTemplateFallbackModeClampsDayTemplate() async throws {
-        let settings = UserSettings()
-
-        settings.dayTemplateFallbackMode = .freeform
-        #expect(settings.dayTemplateFallbackMode == .freeform)
-
-        settings.dayTemplateFallbackMode = .dayTemplate
-        #expect(settings.dayTemplateFallbackMode == .smart, "Fallback mode must never persist as .dayTemplate")
-    }
 }
 
 // MARK: - MuscleRecoveryState Tests
@@ -1552,7 +1476,6 @@ struct ExportServiceTests {
         let settings = UserSettings()
         settings.unit = .lbs
         settings.defaultRestTime = 120
-        settings.splitType = .pushPullLegs
         context.insert(settings)
         
         let data = try ExportService.exportAll(modelContext: context)
@@ -1563,7 +1486,6 @@ struct ExportServiceTests {
         let exported = try #require(exportData.settings)
         #expect(exported.weightUnit == "Pounds")
         #expect(exported.defaultRestTime == 120)
-        #expect(exported.preferredSplitType == "Push/Pull/Legs")
     }
     
     @Test("Export with no sessions returns empty array")
@@ -1767,7 +1689,9 @@ struct ImportServiceTests {
         #expect(ce.sets.allSatisfy { $0.isCompleted })
     }
     
-    @Test("Import updates existing settings")
+    // The JSON keeps "preferredSplitType" on purpose: backups made before Smart Workout was
+    // removed contain it, and they must still import.
+    @Test("Import updates existing settings, ignoring the removed preferredSplitType field")
     func importUpdatesSettings() throws {
         let json = """
         {
@@ -1797,7 +1721,6 @@ struct ImportServiceTests {
         #expect(result.settingsImported == true)
         #expect(settings.weightUnit == "Pounds")
         #expect(settings.defaultRestTime == 180)
-        #expect(settings.preferredSplitType == "Push/Pull/Legs")
     }
     
     @Test("Import without settings does not touch existing settings")
@@ -1827,242 +1750,3 @@ struct ImportServiceTests {
         #expect(settings.defaultRestTime == 120)
     }
 }
-
-// MARK: - Workout Engine Tests
-
-@Suite("WorkoutEngine Tests")
-@MainActor
-struct WorkoutEngineTests {
-    
-    // MARK: - Target Muscle Selection
-    
-    @Test("Push/Pull/Legs selects push muscles when chest is most recovered")
-    func pplSelectsPushWhenChestRecovered() {
-        let states = [
-            MuscleRecoveryState(muscleGroup: .chest, fatigueLevel: 0.0),      // fully recovered
-            MuscleRecoveryState(muscleGroup: .shoulders, fatigueLevel: 0.0),
-            MuscleRecoveryState(muscleGroup: .triceps, fatigueLevel: 0.0),
-            MuscleRecoveryState(muscleGroup: .lats, fatigueLevel: 0.8),        // fatigued
-            MuscleRecoveryState(muscleGroup: .traps, fatigueLevel: 0.8),
-            MuscleRecoveryState(muscleGroup: .biceps, fatigueLevel: 0.8),
-            MuscleRecoveryState(muscleGroup: .forearms, fatigueLevel: 0.8),
-            MuscleRecoveryState(muscleGroup: .quadriceps, fatigueLevel: 0.5),
-            MuscleRecoveryState(muscleGroup: .hamstrings, fatigueLevel: 0.5),
-            MuscleRecoveryState(muscleGroup: .glutes, fatigueLevel: 0.5),
-            MuscleRecoveryState(muscleGroup: .calves, fatigueLevel: 0.5),
-        ]
-        
-        let workout = WorkoutEngine.generateWorkout(
-            splitType: .pushPullLegs,
-            recoveryStates: states,
-            allExercises: makeSampleExercises(),
-            recentSessions: []
-        )
-        
-        #expect(workout.name == "Push Day")
-        #expect(workout.targetMuscles.contains(.chest))
-        #expect(workout.targetMuscles.contains(.shoulders))
-        #expect(workout.targetMuscles.contains(.triceps))
-    }
-    
-    @Test("Upper/Lower selects lower when lower body is most recovered")
-    func upperLowerSelectsLower() {
-        var states: [MuscleRecoveryState] = []
-        // Upper body all fatigued
-        for muscle in [MuscleGroup.chest, .shoulders, .biceps, .triceps, .lats, .traps, .forearms] {
-            states.append(MuscleRecoveryState(muscleGroup: muscle, fatigueLevel: 0.9))
-        }
-        // Lower body all recovered
-        for muscle in [MuscleGroup.quadriceps, .hamstrings, .glutes, .calves] {
-            states.append(MuscleRecoveryState(muscleGroup: muscle, fatigueLevel: 0.0))
-        }
-        
-        let workout = WorkoutEngine.generateWorkout(
-            splitType: .upperLower,
-            recoveryStates: states,
-            allExercises: makeSampleExercises(),
-            recentSessions: []
-        )
-        
-        #expect(workout.name == "Lower Body")
-        #expect(workout.targetMuscles.contains(.quadriceps))
-        #expect(workout.targetMuscles.contains(.hamstrings))
-    }
-    
-    @Test("Full body picks most recovered muscles across all groups")
-    func fullBodyPicksMostRecovered() {
-        var states: [MuscleRecoveryState] = []
-        for muscle in MuscleGroup.allCases {
-            // Make only a few muscles recovered enough (>= 0.70)
-            let fatigue: Double = (muscle == .chest || muscle == .lats || muscle == .quadriceps) ? 0.0 : 0.9
-            states.append(MuscleRecoveryState(muscleGroup: muscle, fatigueLevel: fatigue))
-        }
-        
-        let workout = WorkoutEngine.generateWorkout(
-            splitType: .fullBody,
-            recoveryStates: states,
-            allExercises: makeSampleExercises(),
-            recentSessions: []
-        )
-        
-        #expect(workout.name == "Full Body")
-        #expect(workout.targetMuscles.contains(.chest))
-        #expect(workout.targetMuscles.contains(.lats))
-        #expect(workout.targetMuscles.contains(.quadriceps))
-    }
-    
-    // MARK: - Exercise Selection
-    
-    @Test("Generated workout has 1-5 exercises")
-    func generatedWorkoutExerciseCount() {
-        let workout = WorkoutEngine.generateWorkout(
-            splitType: .pushPullLegs,
-            recoveryStates: allRecoveredStates(),
-            allExercises: makeSampleExercises(),
-            recentSessions: []
-        )
-        
-        #expect(workout.exercises.count >= 1)
-        #expect(workout.exercises.count <= 5)
-    }
-    
-    @Test("Compound exercises are prioritized")
-    func compoundExercisesPrioritized() {
-        let exercises = makeSampleExercises()
-        
-        let workout = WorkoutEngine.generateWorkout(
-            splitType: .pushPullLegs,
-            recoveryStates: allRecoveredStates(),
-            allExercises: exercises,
-            recentSessions: []
-        )
-        
-        // First exercise should be compound (has multiple primary muscles or is a known compound)
-        if let first = workout.exercises.first {
-            #expect(first.exercise.isCompound)
-        }
-    }
-    
-    @Test("Compound exercises get heavier sets/reps recommendation")
-    func compoundGetsHeavierSetsReps() {
-        let exercises = makeSampleExercises()
-        
-        let workout = WorkoutEngine.generateWorkout(
-            splitType: .pushPullLegs,
-            recoveryStates: allRecoveredStates(),
-            allExercises: exercises,
-            recentSessions: []
-        )
-        
-        // Compound exercises early in the workout should get 4 sets of 8
-        for suggestion in workout.exercises {
-            if suggestion.exercise.isCompound {
-                #expect(suggestion.targetSets >= 3)
-                #expect(suggestion.targetReps <= 10)
-            } else {
-                // Isolation gets 3 sets of 12
-                #expect(suggestion.targetSets == 3)
-                #expect(suggestion.targetReps == 12)
-            }
-        }
-    }
-    
-    @Test("Generated workout has a minimum estimated duration")
-    func minimumEstimatedDuration() {
-        let workout = WorkoutEngine.generateWorkout(
-            splitType: .fullBody,
-            recoveryStates: allRecoveredStates(),
-            allExercises: makeSampleExercises(),
-            recentSessions: []
-        )
-        
-        #expect(workout.estimatedDuration >= 20)
-    }
-    
-    @Test("Workout name follows split type convention")
-    func workoutNameConvention() {
-        let recovered = allRecoveredStates()
-        let exercises = makeSampleExercises()
-        
-        let fullBody = WorkoutEngine.generateWorkout(
-            splitType: .fullBody,
-            recoveryStates: recovered,
-            allExercises: exercises,
-            recentSessions: []
-        )
-        #expect(fullBody.name == "Full Body")
-    }
-    
-    // MARK: - Create Template
-    
-    @Test("buildTemplate produces a valid uninserted WorkoutTemplate")
-    func createTemplateWorks() throws {
-        let exercises = makeSampleExercises()
-
-        let workout = WorkoutEngine.generateWorkout(
-            splitType: .pushPullLegs,
-            recoveryStates: allRecoveredStates(),
-            allExercises: exercises,
-            recentSessions: []
-        )
-
-        let template = WorkoutEngine.buildTemplate(from: workout)
-
-        #expect(template.name == workout.name)
-        #expect(template.exercises.count == workout.exercises.count)
-        
-        for (index, suggestion) in workout.exercises.enumerated() {
-            let te = template.exercises.first { $0.order == index }
-            #expect(te?.targetSets == suggestion.targetSets)
-            #expect(te?.targetReps == suggestion.targetReps)
-            #expect(te?.exercise?.id == suggestion.exercise.id)
-        }
-    }
-    
-    @Test("Each target muscle gets at least one exercise")
-    func eachTargetMuscleGetsCoverage() {
-        let workout = WorkoutEngine.generateWorkout(
-            splitType: .pushPullLegs,
-            recoveryStates: allRecoveredStates(),
-            allExercises: makeSampleExercises(),
-            recentSessions: []
-        )
-        
-        let coveredMuscles = Set(workout.exercises.flatMap { $0.exercise.primaryMuscleGroups })
-        
-        for muscle in workout.targetMuscles {
-            #expect(coveredMuscles.contains(muscle), "Target muscle \(muscle.rawValue) not covered by any exercise")
-        }
-    }
-    
-    // MARK: - Helpers
-    
-    private func makeSampleExercises() -> [Exercise] {
-        [
-            // Push exercises
-            Exercise(name: "Barbell Bench Press", description: "Compound chest", equipment: ["Barbell"], primaryMuscles: [.chest, .shoulders], secondaryMuscles: [.triceps], difficultyLevel: .intermediate),
-            Exercise(name: "Incline Dumbbell Press", description: "Upper chest", equipment: ["Dumbbell"], primaryMuscles: [.chest], secondaryMuscles: [.shoulders, .triceps], difficultyLevel: .intermediate),
-            Exercise(name: "Overhead Press", description: "Shoulder press", equipment: ["Barbell"], primaryMuscles: [.shoulders], secondaryMuscles: [.triceps], difficultyLevel: .intermediate),
-            Exercise(name: "Lateral Raise", description: "Side delts", equipment: ["Dumbbell"], primaryMuscles: [.shoulders], difficultyLevel: .beginner),
-            Exercise(name: "Tricep Pushdown", description: "Tricep isolation", equipment: ["Cable Machine"], primaryMuscles: [.triceps], difficultyLevel: .beginner),
-            
-            // Pull exercises
-            Exercise(name: "Barbell Row", description: "Compound back", equipment: ["Barbell"], primaryMuscles: [.lats, .traps], secondaryMuscles: [.biceps], difficultyLevel: .intermediate),
-            Exercise(name: "Pull-ups", description: "Compound back", equipment: ["Pull-up Bar"], primaryMuscles: [.lats], secondaryMuscles: [.biceps, .traps], difficultyLevel: .intermediate),
-            Exercise(name: "Barbell Curl", description: "Bicep isolation", equipment: ["Barbell"], primaryMuscles: [.biceps], secondaryMuscles: [.forearms], difficultyLevel: .beginner),
-            Exercise(name: "Face Pulls", description: "Rear delts", equipment: ["Cable Machine"], primaryMuscles: [.shoulders, .traps], difficultyLevel: .beginner),
-            
-            // Leg exercises
-            Exercise(name: "Barbell Squat", description: "Compound legs", equipment: ["Barbell"], primaryMuscles: [.quadriceps, .glutes], secondaryMuscles: [.hamstrings], difficultyLevel: .intermediate),
-            Exercise(name: "Romanian Deadlift", description: "Hamstring focus", equipment: ["Barbell"], primaryMuscles: [.hamstrings, .lowerBack], secondaryMuscles: [.glutes], difficultyLevel: .intermediate),
-            Exercise(name: "Leg Press", description: "Leg compound", equipment: ["Leg Press Machine"], primaryMuscles: [.quadriceps, .glutes], secondaryMuscles: [.hamstrings], difficultyLevel: .beginner),
-            Exercise(name: "Leg Curl", description: "Hamstring isolation", equipment: ["Leg Curl Machine"], primaryMuscles: [.hamstrings], difficultyLevel: .beginner),
-            Exercise(name: "Calf Raise", description: "Calf isolation", equipment: ["Bodyweight"], primaryMuscles: [.calves], difficultyLevel: .beginner),
-        ]
-    }
-    
-    private func allRecoveredStates() -> [MuscleRecoveryState] {
-        MuscleGroup.allCases.map { MuscleRecoveryState(muscleGroup: $0, fatigueLevel: 0.0) }
-    }
-}
-

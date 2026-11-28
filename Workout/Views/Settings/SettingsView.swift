@@ -127,24 +127,6 @@ struct SettingsView: View {
                             .padding(.horizontal, 16)
                             .padding(.bottom, 8)
                     }
-                    sectionDivider
-                    VStack(alignment: .leading, spacing: 2) {
-                        pickerRow("Training Split") {
-                            Picker("Training Split", selection: Binding(
-                                get: { settings.splitType ?? .pushPullLegs },
-                                set: { settings.splitType = $0 }
-                            )) {
-                                ForEach(SplitType.allCases) { split in
-                                    Text(split.rawValue).tag(split)
-                                }
-                            }
-                        }
-                        Text("How Smart Workout groups your exercises")
-                            .font(.system(size: 13))
-                            .foregroundStyle(AppStyle.Colors.textTertiary)
-                            .padding(.horizontal, 16)
-                            .padding(.bottom, 8)
-                    }
                 }
 
                 // Notifications

@@ -28,10 +28,11 @@ final class WorkoutUITests: XCTestCase {
         // because snapshots take several seconds each on slow CI simulators (iPhone 17e).
         let app = XCUIApplication()
         app.terminate()
+        app.launchArguments = ["--ui-testing"]
         app.launchEnvironment["UITEST_SAVE_CONFIRMATION_DELAY"] = "6"
         app.launch()
 
-        XCTAssertTrue(app.buttons["Start Workout"].waitForExistence(timeout: 5), "Expected a generated workout ready to start")
+        loadPushDayA(app)
         app.buttons["Start Workout"].tap()
 
         let finishButton = app.buttons["Finish Workout"]
@@ -46,16 +47,18 @@ final class WorkoutUITests: XCTestCase {
         XCTAssertTrue(confirmation.waitForExistence(timeout: 5), "Expected the checkmark confirmation screen right after saving")
         XCTAssertFalse(app.buttons["Save Workout"].exists, "Summary screen should be popped, not stacked under the confirmation")
 
-        let startWorkoutButton = app.buttons["Start Workout"]
-        XCTAssertTrue(startWorkoutButton.waitForExistence(timeout: 10), "Expected to auto-return to the unified staging view")
-        XCTAssertFalse(confirmation.exists, "Confirmation screen should be gone after auto-dismiss")
+        let dismissed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: confirmation)
+        XCTAssertEqual(XCTWaiter().wait(for: [dismissed], timeout: 10), .completed, "Confirmation screen should auto-dismiss")
+
+        // Saving clears the plan, so the staging view comes back blank (nothing scheduled today).
+        XCTAssertTrue(app.buttons["Load Template"].waitForExistence(timeout: 5), "Expected to auto-return to the blank staging view")
     }
 
     @MainActor
     func testDiscardButtonRespondsOutsideItsTextLabel() throws {
         let app = XCUIApplication()
 
-        XCTAssertTrue(app.buttons["Start Workout"].waitForExistence(timeout: 5), "Expected a generated workout ready to start")
+        loadPushDayA(app)
         app.buttons["Start Workout"].tap()
 
         let finishButton = app.buttons["Finish Workout"]
@@ -77,7 +80,7 @@ final class WorkoutUITests: XCTestCase {
     func testAddExerciseIsInlineAndCancelButtonDirectlyTriggersConfirmationDuringActiveWorkout() throws {
         let app = XCUIApplication()
 
-        XCTAssertTrue(app.buttons["Start Workout"].waitForExistence(timeout: 5), "Expected a generated workout ready to start")
+        loadPushDayA(app)
         app.buttons["Start Workout"].tap()
 
         XCTAssertTrue(app.buttons["Finish Workout"].waitForExistence(timeout: 5), "Expected to land in-progress with a Finish Workout button")
@@ -100,7 +103,7 @@ final class WorkoutUITests: XCTestCase {
     func testStartWorkoutButtonHiddenWhileWorkoutActive() throws {
         let app = XCUIApplication()
 
-        XCTAssertTrue(app.buttons["Start Workout"].waitForExistence(timeout: 5), "Expected Start Workout button before any workout is active")
+        loadPushDayA(app)
         app.buttons["Start Workout"].tap()
 
         let minimizeButton = app.buttons["Minimize Workout"]
@@ -108,60 +111,8 @@ final class WorkoutUITests: XCTestCase {
         minimizeButton.tap()
 
         app.buttons["Workout"].tap()
-        XCTAssertTrue(app.buttons["Regenerate"].waitForExistence(timeout: 5), "Expected the staging view's Regenerate button to remain interactive")
+        XCTAssertTrue(app.buttons["Add Exercise"].waitForExistence(timeout: 5), "Expected the staging view's plan to remain editable")
         XCTAssertFalse(app.buttons["Start Workout"].exists, "Start Workout button should be hidden, not just disabled, while a workout is active")
-    }
-
-    @MainActor
-    func testRegenerateSkipsConfirmWhenUntouchedButConfirmsAfterEdit() throws {
-        let app = XCUIApplication()
-
-        XCTAssertTrue(app.buttons["Regenerate"].waitForExistence(timeout: 5), "Expected a generated workout preview")
-
-        app.buttons["Regenerate"].tap()
-        XCTAssertFalse(app.alerts["Regenerate workout?"].waitForExistence(timeout: 2), "Should not confirm when nothing has been edited yet")
-
-        app.buttons["Add Exercise"].tap()
-        XCTAssertTrue(app.staticTexts["Barbell Bench Press"].waitForExistence(timeout: 5))
-        app.staticTexts["Barbell Bench Press"].tap()
-
-        app.buttons["Regenerate"].tap()
-        XCTAssertTrue(app.alerts["Regenerate workout?"].waitForExistence(timeout: 5), "Should confirm before discarding an edited draft")
-    }
-
-    @MainActor
-    func testSelectedSplitPersistsAcrossTabSwitches() throws {
-        let app = XCUIApplication()
-
-        XCTAssertTrue(app.buttons["Upper/Lower"].waitForExistence(timeout: 5))
-        app.buttons["Upper/Lower"].tap()
-        XCTAssertTrue(app.buttons["Regenerate"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["Upper/Lower"].isSelected, "Upper/Lower should be selected right after tapping it")
-
-        app.buttons["Recovery"].tap()
-        app.buttons["Workout"].tap()
-
-        XCTAssertTrue(app.buttons["Upper/Lower"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["Upper/Lower"].isSelected, "Upper/Lower should still be selected after switching tabs and back")
-    }
-
-    @MainActor
-    func testLoadingATemplateHidesSplitPickerAndConfirmsBeforeRegenerate() throws {
-        let app = XCUIApplication()
-
-        XCTAssertTrue(app.buttons["Regenerate"].waitForExistence(timeout: 5))
-
-        app.buttons["Templates"].tap()
-        XCTAssertTrue(app.staticTexts["Push Day A"].waitForExistence(timeout: 5))
-        app.staticTexts["Push Day A"].tap()
-
-        XCTAssertTrue(app.alerts["Load Template?"].waitForExistence(timeout: 5), "Should confirm before discarding the freshly-generated workout")
-        app.alerts["Load Template?"].buttons["Load"].tap()
-
-        XCTAssertFalse(app.staticTexts["TRAINING SPLIT"].exists, "Split picker should be hidden once a template is loaded")
-
-        app.buttons["Regenerate"].tap()
-        XCTAssertTrue(app.alerts["Regenerate workout?"].waitForExistence(timeout: 5), "Should confirm before discarding a freshly-loaded template")
     }
 
     @MainActor
@@ -287,7 +238,7 @@ final class WorkoutUITests: XCTestCase {
     func testSwipingAnExerciseRowInActiveWorkoutRemovesItFromTheList() throws {
         let app = XCUIApplication()
 
-        XCTAssertTrue(app.buttons["Start Workout"].waitForExistence(timeout: 5), "Expected a generated workout ready to start")
+        loadPushDayA(app)
         app.buttons["Start Workout"].tap()
 
         XCTAssertTrue(app.buttons["Finish Workout"].waitForExistence(timeout: 5), "Expected to land in-progress with a Finish Workout button")
@@ -322,33 +273,42 @@ final class WorkoutUITests: XCTestCase {
     }
 
     @MainActor
-    func testWorkoutSettingsModeSwitchTogglesFallbackAndScheduleRows() throws {
+    func testWorkoutSettingsShowsOnlyTheWeeklySchedule() throws {
         let app = XCUIApplication()
 
         XCTAssertTrue(app.buttons["Workout Settings"].waitForExistence(timeout: 5))
         app.buttons["Workout Settings"].tap()
 
-        XCTAssertTrue(app.buttons["workoutStartModePicker"].waitForExistence(timeout: 5))
-        XCTAssertFalse(app.staticTexts["If No Template"].exists, "Fallback row should be hidden in Smart Workout mode")
-        XCTAssertFalse(app.staticTexts["Weekly Schedule"].exists, "Weekly Schedule row should be hidden in Smart Workout mode")
+        XCTAssertTrue(app.staticTexts["Weekly Schedule"].waitForExistence(timeout: 5), "Weekly Schedule should always be available")
+        XCTAssertFalse(app.buttons["workoutStartModePicker"].exists, "Start mode picker was removed with Smart Workout")
+        XCTAssertFalse(app.staticTexts["If No Template"].exists, "Fallback picker was removed with Smart Workout")
+    }
 
-        app.buttons["workoutStartModePicker"].tap()
-        app.buttons["Day Template"].tap()
+    @MainActor
+    func testTodaysScheduledTemplateAutoLoadsOnTheWorkoutTab() throws {
+        let app = XCUIApplication()
 
-        XCTAssertTrue(app.staticTexts["If No Template"].waitForExistence(timeout: 5), "Fallback row should appear once Day Template is selected")
-        XCTAssertTrue(app.buttons["dayTemplateFallbackModePicker"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["Weekly Schedule"].waitForExistence(timeout: 5), "Weekly Schedule row should appear once Day Template is selected")
+        XCTAssertTrue(app.buttons["Load Template"].waitForExistence(timeout: 5), "Nothing is scheduled yet, so the plan should start blank")
 
-        // Regression: the "Mode" row's own label must stay visible (WRK-55 bug: it was blank,
-        // making the Start Mode and If No Template rows visually indistinguishable).
-        XCTAssertTrue(app.staticTexts["Mode"].exists)
+        app.buttons["Workout Settings"].tap()
+        XCTAssertTrue(app.staticTexts["Weekly Schedule"].waitForExistence(timeout: 5))
+        app.staticTexts["Weekly Schedule"].tap()
 
-        app.buttons["workoutStartModePicker"].tap()
-        app.buttons["Freeform"].tap()
+        let today = Calendar.current.component(.weekday, from: Date())
+        let todayRow = app.buttons["weekdayRow-\(today)"]
+        XCTAssertTrue(todayRow.waitForExistence(timeout: 5))
+        todayRow.tap()
+        XCTAssertTrue(app.staticTexts["Push Day A"].waitForExistence(timeout: 5))
+        app.staticTexts["Push Day A"].tap()
+        XCTAssertTrue(todayRow.waitForExistence(timeout: 5))
 
-        XCTAssertFalse(app.staticTexts["If No Template"].exists, "Fallback row should hide again once mode leaves Day Template")
-        XCTAssertFalse(app.staticTexts["Weekly Schedule"].exists)
-        XCTAssertTrue(app.staticTexts["Mode"].exists, "Start Mode row must still render at full width, not collapse, with only one row left")
+        // Back out to the staging view: Weekly Schedule → Workout Settings → Workout.
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Workout Settings"].waitForExistence(timeout: 5), "Expected to be back on Workout Settings")
+        app.navigationBars.buttons.firstMatch.tap()
+
+        XCTAssertTrue(app.buttons["Start Workout"].waitForExistence(timeout: 5), "Today's scheduled template should auto-load")
+        XCTAssertTrue(app.staticTexts["Push Day A"].exists, "The staged plan should be the scheduled template")
     }
 
     @MainActor
@@ -356,8 +316,6 @@ final class WorkoutUITests: XCTestCase {
         let app = XCUIApplication()
 
         app.buttons["Workout Settings"].tap()
-        app.buttons["workoutStartModePicker"].tap()
-        app.buttons["Day Template"].tap()
 
         XCTAssertTrue(app.staticTexts["Weekly Schedule"].waitForExistence(timeout: 5))
         app.staticTexts["Weekly Schedule"].tap()
@@ -384,8 +342,6 @@ final class WorkoutUITests: XCTestCase {
         let app = XCUIApplication()
 
         app.buttons["Workout Settings"].tap()
-        app.buttons["workoutStartModePicker"].tap()
-        app.buttons["Day Template"].tap()
         app.staticTexts["Weekly Schedule"].tap()
 
         let mondayRow = app.buttons["weekdayRow-2"]
@@ -407,5 +363,16 @@ final class WorkoutUITests: XCTestCase {
 
         XCTAssertTrue(mondayRow.waitForExistence(timeout: 5))
         XCTAssertTrue(mondayRow.label.contains("None"), "Monday should be unassigned again after clearing: \(mondayRow.label)")
+    }
+
+    /// Loads the seeded "Push Day A" template into the blank plan via the empty state's
+    /// Load Template button, leaving the staging view ready to start.
+    @MainActor
+    private func loadPushDayA(_ app: XCUIApplication) {
+        XCTAssertTrue(app.buttons["Load Template"].waitForExistence(timeout: 5), "Expected the blank plan with a Load Template button")
+        app.buttons["Load Template"].tap()
+        XCTAssertTrue(app.staticTexts["Push Day A"].waitForExistence(timeout: 5))
+        app.staticTexts["Push Day A"].tap()
+        XCTAssertTrue(app.buttons["Start Workout"].waitForExistence(timeout: 5), "Expected Push Day A loaded and ready to start")
     }
 }

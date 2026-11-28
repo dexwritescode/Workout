@@ -18,11 +18,29 @@ build: ## Build for simulator (no signing required)
 		build
 
 .PHONY: test
-test: ## Run unit tests on $(SIM)
+test: ## Full clean run, unit + UI tests on $(SIM) — once, before pushing
 	xcodebuild clean test \
 		-project $(PROJECT) \
 		-scheme $(SCHEME) \
 		-destination "platform=iOS Simulator,name=$(SIM)" \
+		CODE_SIGNING_ALLOWED=NO
+
+.PHONY: test-unit
+test-unit: ## Unit tests only, incremental (~30s) — the loop while coding
+	xcodebuild test \
+		-project $(PROJECT) \
+		-scheme $(SCHEME) \
+		-destination "platform=iOS Simulator,name=$(SIM)" \
+		-only-testing:WorkoutTests \
+		CODE_SIGNING_ALLOWED=NO
+
+.PHONY: test-ui
+test-ui: ## UI tests only, incremental (~5 min)
+	xcodebuild test \
+		-project $(PROJECT) \
+		-scheme $(SCHEME) \
+		-destination "platform=iOS Simulator,name=$(SIM)" \
+		-only-testing:WorkoutUITests \
 		CODE_SIGNING_ALLOWED=NO
 
 # ── Run ───────────────────────────────────────────────────────────────────────

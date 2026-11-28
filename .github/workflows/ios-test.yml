@@ -10,14 +10,15 @@ name: iOS Test
 #   push to main                                 → unit + UI tests, iPhone 18 Pro Max + iPhone 17e
 # The simulator always boots in the background while the app compiles.
 # UI tests for non-release PRs run locally before pushing.
-# Adding or removing a label re-runs the tests so the plan follows the label.
+# Labels are read when the run starts. After changing a release label on an open PR, re-run the
+# workflow or push to pick it up (CI deliberately doesn't trigger on label events: a labelled PR
+# would start two runs on one commit, and the cancelled one blocks auto-merge).
 
 on:
   push:
     branches: [ "main" ]
   pull_request:
     branches: [ "main" ]
-    types: [ opened, synchronize, reopened, labeled, unlabeled ]
 
 concurrency:
   group: test-${{ github.ref }}
@@ -44,9 +45,15 @@ jobs:
         id: devices
         env:
           EVENT: ${{ github.event_name }}
-          LABELS: ${{ join(github.event.pull_request.labels.*.name, ' ') }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           release_pr=false
+          LABELS=""
+          if [ -n "$PR_NUMBER" ]; then
+            LABELS=$(gh pr view "$PR_NUMBER" --json labels -q '.labels[].name')
+          fi
           for label in $LABELS; do
             case "$label" in
               release:patch|release:minor|release:major) release_pr=true ;;

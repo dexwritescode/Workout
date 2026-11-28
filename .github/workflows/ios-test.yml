@@ -6,18 +6,19 @@ name: iOS Test
 #
 # What runs:
 #   PR with release:skip or no release label     → unit tests only, iPhone 18 Pro Max
-#   PR labelled release:patch / :minor / :major  → unit + UI tests, iPhone 18 Pro Max + iPhone 17e,
-#                                                  simulator boots while the app compiles
+#   PR labelled release:patch / :minor / :major  → unit + UI tests, iPhone 18 Pro Max + iPhone 17e
 #   push to main                                 → unit + UI tests, iPhone 18 Pro Max + iPhone 17e
+# The simulator always boots in the background while the app compiles.
 # UI tests for non-release PRs run locally before pushing.
-# Adding or removing a label re-runs the tests so the plan follows the label.
+# Labels are read when the run starts. After changing a release label on an open PR, re-run the
+# workflow or push to pick it up (CI deliberately doesn't trigger on label events: a labelled PR
+# would start two runs on one commit, and the cancelled one blocks auto-merge).
 
 on:
   push:
     branches: [ "main" ]
   pull_request:
     branches: [ "main" ]
-    types: [ opened, synchronize, reopened, labeled, unlabeled ]
 
 concurrency:
   group: test-${{ github.ref }}
@@ -31,7 +32,6 @@ jobs:
       code: ${{ steps.diff.outputs.code }}
       devices: ${{ steps.devices.outputs.devices }}
       ui-tests: ${{ steps.devices.outputs.ui-tests }}
-      preboot: ${{ steps.devices.outputs.preboot }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -45,9 +45,15 @@ jobs:
         id: devices
         env:
           EVENT: ${{ github.event_name }}
-          LABELS: ${{ join(github.event.pull_request.labels.*.name, ' ') }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           release_pr=false
+          LABELS=""
+          if [ -n "$PR_NUMBER" ]; then
+            LABELS=$(gh pr view "$PR_NUMBER" --json labels -q '.labels[].name')
+          fi
           for label in $LABELS; do
             case "$label" in
               release:patch|release:minor|release:major) release_pr=true ;;
@@ -60,12 +66,10 @@ jobs:
             devices='["iPhone 18 Pro Max"]'
             ui_tests=false
           fi
-          preboot=$release_pr
-          echo "Testing on: $devices · UI tests: $ui_tests · pre-boot simulator: $preboot"
+          echo "Testing on: $devices · UI tests: $ui_tests"
           {
             echo "devices=$devices"
             echo "ui-tests=$ui_tests"
-            echo "preboot=$preboot"
           } >> "$GITHUB_OUTPUT"
 
   test:
@@ -108,7 +112,6 @@ jobs:
           echo "udid=$udid" >> "$GITHUB_OUTPUT"
 
       - name: Boot simulator in the background while the app compiles
-        if: needs.changes.outputs.preboot == 'true'
         run: xcrun simctl boot "${{ steps.sim.outputs.udid }}" &
 
       - name: Test on ${{ matrix.device }}

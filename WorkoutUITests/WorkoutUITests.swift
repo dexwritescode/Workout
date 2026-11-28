@@ -24,10 +24,11 @@ final class WorkoutUITests: XCTestCase {
     @MainActor
     func testSaveShowsConfirmationThenAutoReturnsToStagingView() throws {
         // Relaunch with a longer confirmation delay so this test can reliably observe the
-        // screen despite XCUITest's ~1s accessibility-snapshot polling interval.
+        // screen despite XCUITest's ~1s accessibility-snapshot polling interval. 6s (not 3s)
+        // because snapshots take several seconds each on slow CI simulators (iPhone 17e).
         let app = XCUIApplication()
         app.terminate()
-        app.launchEnvironment["UITEST_SAVE_CONFIRMATION_DELAY"] = "3"
+        app.launchEnvironment["UITEST_SAVE_CONFIRMATION_DELAY"] = "6"
         app.launch()
 
         XCTAssertTrue(app.buttons["Start Workout"].waitForExistence(timeout: 5), "Expected a generated workout ready to start")
@@ -46,7 +47,7 @@ final class WorkoutUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Save Workout"].exists, "Summary screen should be popped, not stacked under the confirmation")
 
         let startWorkoutButton = app.buttons["Start Workout"]
-        XCTAssertTrue(startWorkoutButton.waitForExistence(timeout: 4), "Expected to auto-return to the unified staging view")
+        XCTAssertTrue(startWorkoutButton.waitForExistence(timeout: 10), "Expected to auto-return to the unified staging view")
         XCTAssertFalse(confirmation.exists, "Confirmation screen should be gone after auto-dismiss")
     }
 

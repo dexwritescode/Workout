@@ -5,14 +5,11 @@ name: iOS Test
 # matrix but the gate still reports, so doc-only PRs are never blocked.
 #
 # What runs:
-#   PR with release:skip or no release label     → unit tests only, iPhone 18 Pro Max
-#   PR labelled release:patch / :minor / :major  → unit + UI tests, iPhone 18 Pro Max + iPhone 17e
-#   push to main                                 → unit + UI tests, iPhone 18 Pro Max + iPhone 17e
-# The simulator always boots in the background while the app compiles.
-# UI tests for non-release PRs run locally before pushing.
-# Labels are read when the run starts. After changing a release label on an open PR, re-run the
-# workflow or push to pick it up (CI deliberately doesn't trigger on label events: a labelled PR
-# would start two runs on one commit, and the cancelled one blocks auto-merge).
+#   pull request  → unit tests only, iPhone 18 Pro Max
+#   push to main  → unit + UI tests, iPhone 18 Pro Max + iPhone 17e
+# UI tests run after merge because they take ~20 minutes; run them locally (make test) before
+# pushing. A newer push to main cancels the run still going for the previous one (concurrency).
+# The app builds first and the simulator boots after (booting during the build slowed it badly).
 
 on:
   push:
@@ -41,30 +38,17 @@ jobs:
         id: diff
         run: .github/scripts/has-code-changes.sh "${{ github.event.pull_request.base.sha || github.event.before }}"
 
-      - name: Pick devices from the release label
+      - name: Pick devices
         id: devices
         env:
           EVENT: ${{ github.event_name }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
         run: |
-          release_pr=false
-          LABELS=""
-          if [ -n "$PR_NUMBER" ]; then
-            LABELS=$(gh pr view "$PR_NUMBER" --json labels -q '.labels[].name')
-          fi
-          for label in $LABELS; do
-            case "$label" in
-              release:patch|release:minor|release:major) release_pr=true ;;
-            esac
-          done
-          if [ "$EVENT" != "pull_request" ] || [ "$release_pr" = true ]; then
-            devices='["iPhone 18 Pro Max","iPhone 17e"]'
-            ui_tests=true
-          else
+          if [ "$EVENT" = "pull_request" ]; then
             devices='["iPhone 18 Pro Max"]'
             ui_tests=false
+          else
+            devices='["iPhone 18 Pro Max","iPhone 17e"]'
+            ui_tests=true
           fi
           echo "Testing on: $devices · UI tests: $ui_tests"
           {
@@ -111,14 +95,24 @@ jobs:
           [ -n "$udid" ] || { echo "No iOS 27.2 simulator named $DEVICE"; exit 1; }
           echo "udid=$udid" >> "$GITHUB_OUTPUT"
 
-      - name: Boot simulator in the background while the app compiles
-        run: xcrun simctl boot "${{ steps.sim.outputs.udid }}" &
+      # Build before booting: a simulator booting alongside xcodebuild slowed the build ~10x.
+      - name: Build for testing
+        run: |
+          xcodebuild build-for-testing \
+            -project Workout.xcodeproj \
+            -scheme Workout \
+            -destination "generic/platform=iOS Simulator" \
+            ARCHS=arm64 \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Boot the simulator
+        run: xcrun simctl bootstatus "${{ steps.sim.outputs.udid }}" -b
 
       - name: Test on ${{ matrix.device }}
         env:
           ONLY_TESTING: ${{ needs.changes.outputs.ui-tests != 'true' && '-only-testing:WorkoutTests' || '' }}
         run: |
-          xcodebuild test \
+          xcodebuild test-without-building \
             -project Workout.xcodeproj \
             -scheme Workout \
             -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.udid }}" \

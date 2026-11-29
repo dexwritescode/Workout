@@ -11,43 +11,37 @@ import SwiftData
 
 @main
 struct WorkoutApp: App {
-    var sharedModelContainer: ModelContainer = {
-        let schema = Schema(versionedSchema: SchemaV1.self)
-        let inMemory = CommandLine.arguments.contains("--ui-testing")
-        let modelConfiguration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: inMemory)
+    /// UI tests start each run from an empty in-memory store; everything else uses the file.
+    private static let inMemory = CommandLine.arguments.contains("--ui-testing")
 
-        do {
-            return try ModelContainer(
-                for: schema,
-                migrationPlan: WorkoutMigrationPlan.self,
-                configurations: [modelConfiguration]
-            )
-        } catch {
-            // Persistent store unavailable (e.g. simulator sandbox in CI) — fall back to in-memory.
-            let fallback = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
-            return try! ModelContainer(
-                for: schema,
-                migrationPlan: WorkoutMigrationPlan.self,
-                configurations: [fallback]
-            )
-        }
-    }()
+    /// The opened store, or why it couldn't be opened. A store that fails to open (a failed
+    /// migration, say) is left untouched on disk and the app shows `StoreErrorView`, rather than
+    /// starting empty, so a later build can still open it.
+    @State private var store = Result { try AppStore.makeContainer(inMemory: WorkoutApp.inMemory) }
 
     @State private var activeWorkoutCoordinator = ActiveWorkoutCoordinator()
 
     var body: some Scene {
         WindowGroup {
-            ContentView()
-                .environment(activeWorkoutCoordinator)
-                .preferredColorScheme(.dark)
-                // Text keeps scaling up to the third accessibility size. The two largest can't fit
-                // set tables and stat cards on a phone without breaking words mid-word.
-                .dynamicTypeSize(...DynamicTypeSize.accessibility3)
-                .onAppear {
-                    let context = sharedModelContainer.mainContext
-                    SeedDataService.seedIfNeeded(modelContext: context)
+            Group {
+                switch store {
+                case .success(let container):
+                    ContentView()
+                        .environment(activeWorkoutCoordinator)
+                        .onAppear {
+                            SeedDataService.seedIfNeeded(modelContext: container.mainContext)
+                        }
+                        .modelContainer(container)
+                case .failure(let error):
+                    StoreErrorView(error: error) {
+                        store = Result { try AppStore.makeContainer(inMemory: Self.inMemory) }
+                    }
                 }
+            }
+            .preferredColorScheme(.dark)
+            // Text keeps scaling up to the third accessibility size. The two largest can't fit
+            // set tables and stat cards on a phone without breaking words mid-word.
+            .dynamicTypeSize(...DynamicTypeSize.accessibility3)
         }
-        .modelContainer(sharedModelContainer)
     }
 }

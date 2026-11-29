@@ -41,7 +41,7 @@ struct SetsListRow: View {
         HStack(spacing: SetsListRowMetrics.columnSpacing) {
             badgeView
             cell(weight, field: .weight, keyboard: .decimalPad, id: weightID)
-                .accessibilityValue(weightValue.map { "\(WeightUnit.number($0, maxDecimals: 2)) \(unit.abbreviation)" } ?? "")
+                .accessibilityValue(weightValue.flatMap { $0 > 0 ? "\(WeightUnit.number($0, maxDecimals: 2)) \(unit.abbreviation)" : nil } ?? "")
             cell(reps, field: .reps, keyboard: .numberPad, id: repsID)
         }
         .padding(.horizontal, 16)
@@ -89,8 +89,7 @@ struct SetsListRow: View {
                 .accessibilityAddTraits(.isButton)
                 .identified(id)
         case .field(let binding):
-            TextField("0", value: binding, format: .number)
-                .keyboardType(keyboard)
+            SetValueField(value: binding, keyboard: keyboard)
                 .focused(on: focus, equals: field)
                 .setValueFieldStyle()
                 .identified(id)
@@ -107,6 +106,42 @@ struct SetsListRow: View {
     static func text(_ value: Double?) -> String {
         guard let value, value > 0 else { return "—" }
         return WeightUnit.number(value, maxDecimals: 2)
+    }
+}
+
+/// An editable weight or reps value. It keeps its own text, so what's typed is never rewritten
+/// mid-typing ("62." stays "62." while the value is 62), and sends every edit to `value` as it's
+/// typed. An empty field is 0, and a value of 0 shows as an empty field. The text reloads from
+/// `value` only when the value changes from elsewhere, such as a cascade from the row above.
+struct SetValueField: View {
+    @Binding var value: Double
+    let keyboard: UIKeyboardType
+    @State private var text = ""
+
+    var body: some View {
+        TextField("", text: $text)
+            .keyboardType(keyboard)
+            .onAppear { text = Self.format(value) }
+            .onChange(of: text) { _, newText in
+                // Text that isn't a number ("6.2.") leaves the value as it was.
+                if let parsed = Self.parse(newText), parsed != value { value = parsed }
+            }
+            .onChange(of: value) { _, newValue in
+                if Self.parse(text) != newValue { text = Self.format(newValue) }
+            }
+    }
+
+    static func format(_ value: Double) -> String {
+        value > 0 ? WeightUnit.number(value, maxDecimals: 2) : ""
+    }
+
+    /// Reads the text in the user's locale ("62,5" where the decimal pad has a comma). An empty
+    /// field is 0, a trailing separator ("62.") reads as the number before it, and anything else
+    /// that isn't a number is nil.
+    static func parse(_ text: String) -> Double? {
+        if text.isEmpty { return 0 }
+        let separator = Locale.current.decimalSeparator ?? "."
+        return Double(text.replacingOccurrences(of: separator, with: "."))
     }
 }
 

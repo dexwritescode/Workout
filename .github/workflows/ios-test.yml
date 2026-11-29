@@ -9,7 +9,7 @@ name: iOS Test
 #   push to main  → unit + UI tests, iPhone 18 Pro Max + iPhone 17e
 # UI tests run after merge because they take ~20 minutes; run them locally (make test) before
 # pushing. A newer push to main cancels the run still going for the previous one (concurrency).
-# The simulator always boots in the background while the app compiles.
+# The app builds first and the simulator boots after (booting during the build slowed it badly).
 
 on:
   push:
@@ -95,19 +95,17 @@ jobs:
           [ -n "$udid" ] || { echo "No iOS 27.2 simulator named $DEVICE"; exit 1; }
           echo "udid=$udid" >> "$GITHUB_OUTPUT"
 
-      - name: Boot simulator in the background while the app compiles
-        run: xcrun simctl boot "${{ steps.sim.outputs.udid }}" &
-
-      # Building against the generic simulator keeps xcodebuild from waiting on the booting device.
+      # Build before booting: a simulator booting alongside xcodebuild slowed the build ~10x.
       - name: Build for testing
         run: |
           xcodebuild build-for-testing \
             -project Workout.xcodeproj \
             -scheme Workout \
             -destination "generic/platform=iOS Simulator" \
+            ARCHS=arm64 \
             CODE_SIGNING_ALLOWED=NO
 
-      - name: Wait for the simulator to finish booting
+      - name: Boot the simulator
         run: xcrun simctl bootstatus "${{ steps.sim.outputs.udid }}" -b
 
       - name: Test on ${{ matrix.device }}

@@ -1974,3 +1974,93 @@ struct SetValueFieldTests {
         #expect(SetValueField.format(40) == "40")
     }
 }
+
+// MARK: - Store migration
+
+@Suite("Store migration")
+struct StoreMigrationTests {
+
+    /// Saves realistic data to a store file on disk, reopens it the way the app does (the latest
+    /// schema through `WorkoutMigrationPlan`), and checks everything reads back. Once the schema
+    /// has a V2, seed this with the frozen V1 types so it tests the V1 → V2 migration.
+    @Test("a store on disk reopens through the migration plan with its data intact")
+    @MainActor
+    func storeRoundTripsThroughTheMigrationPlan() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appendingPathComponent("Workout.store")
+
+        do {
+            let context = ModelContext(try AppStore.makeContainer(url: url))
+
+            let settings = UserSettings()
+            settings.weightUnit = WeightUnit.lbs.rawValue
+            context.insert(settings)
+
+            let bench = makeExercise(name: "Bench Press")
+            context.insert(bench)
+
+            let template = WorkoutTemplate(name: "Push Day")
+            context.insert(template)
+            let te = TemplateExercise(order: 0, targetSets: 3, targetReps: 8, restSeconds: 90)
+            te.exercise = bench
+            te.template = template
+            context.insert(te)
+            let target = TemplateSet(order: 0, targetWeight: 135, targetReps: 8)
+            target.targetWeightUnit = WeightUnit.lbs.rawValue
+            target.templateExercise = te
+            context.insert(target)
+            context.insert(DayTemplateAssignment(weekday: .monday, template: template))
+
+            let session = WorkoutSession(template: template)
+            session.sessionTitle = "Monday push"
+            session.endTime = session.startTime.addingTimeInterval(3600)
+            session.isCompleted = true
+            context.insert(session)
+            let ce = CompletedExercise(order: 0)
+            ce.exercise = bench
+            ce.session = session
+            context.insert(ce)
+            // Mixed units and an unfinished set, as a real session can have.
+            for (number, weight, unit, done) in [(1, 60.0, WeightUnit.kg, true), (2, 135.0, .lbs, true), (3, 0.0, .kg, false)] {
+                let set = ExerciseSet(setNumber: number, weight: weight, reps: 8, isCompleted: done)
+                set.weightUnit = unit.rawValue
+                set.completedExercise = ce
+                context.insert(set)
+            }
+            // An exercise whose library entry was deleted.
+            let orphan = CompletedExercise(order: 1)
+            orphan.session = session
+            context.insert(orphan)
+
+            context.insert(MuscleRecoveryState(muscleGroup: .chest, fatigueLevel: 0.6))
+            try context.save()
+        }
+
+        let context = ModelContext(try AppStore.makeContainer(url: url))
+
+        #expect(try context.fetch(FetchDescriptor<UserSettings>()).first?.unit == .lbs)
+
+        let template = try #require(try context.fetch(FetchDescriptor<WorkoutTemplate>()).first)
+        #expect(template.name == "Push Day")
+        let te = try #require(template.exercises.first)
+        #expect(te.exercise?.name == "Bench Press")
+        #expect(te.setTargets.first?.targetWeight == 135)
+        #expect(te.setTargets.first?.storedTargetWeightUnit == .lbs)
+        #expect(template.dayAssignments?.first?.weekday == Weekday.monday.rawValue)
+
+        let session = try #require(try context.fetch(FetchDescriptor<WorkoutSession>()).first)
+        #expect(session.displayName == "Monday push")
+        #expect(session.isCompleted)
+        #expect(session.template?.id == template.id)
+        #expect(session.completedExercises.count == 2)
+        let ce = try #require(session.completedExercises.first { $0.exercise != nil })
+        #expect(ce.sets.count == 3)
+        #expect(ce.loggedSets.map(\.setNumber) == [1, 2])
+        #expect(ce.loggedSets.map { $0.weight(in: .kg) }.map { ($0 * 10).rounded() / 10 } == [60, 61.2])
+        #expect(session.completedExercises.contains { $0.exercise == nil })
+
+        #expect(try context.fetch(FetchDescriptor<MuscleRecoveryState>()).first?.fatigueLevel == 0.6)
+    }
+}

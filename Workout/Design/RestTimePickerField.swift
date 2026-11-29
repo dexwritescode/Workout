@@ -5,7 +5,6 @@
 //
 //  Shared rest-time control: a tappable field that presents a native wheel picker in a popover
 //  anchored to the field, instead of a fixed-preset menu Picker or a permanently-inline wheel.
-//  POC — exact sizing/placement is expected to be tuned after on-device iteration.
 //
 
 import SwiftUI
@@ -17,6 +16,9 @@ struct RestTimePickerField: View {
     /// a "Default" label and the popover gets a "Use Default" button. Nil (e.g. SettingsView's own
     /// global-default field) means this field *is* the baseline — nothing to inherit from.
     var defaultSeconds: Int?
+
+    /// A small "Rest 1:30" badge for a caption line (the tracking screen), instead of a field.
+    var compact = false
 
     @State private var isPresented = false
     @State private var wheelSelection: Int = 90
@@ -37,8 +39,18 @@ struct RestTimePickerField: View {
             wheelSelection = isShowingDefault ? (defaultSeconds ?? 90) : seconds
             isPresented = true
         } label: {
-            Text(displayLabel)
-                .setValueFieldStyle(size: 16)
+            if compact {
+                Label("Rest \(Self.format(isShowingDefault ? (defaultSeconds ?? 90) : seconds))", systemImage: "timer")
+                    .appFont(11, weight: .semibold)
+                    .foregroundStyle(AppStyle.Colors.brand)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 2)
+                    .background(AppStyle.Colors.brand.opacity(0.13))
+                    .clipShape(RoundedRectangle(cornerRadius: 6))
+            } else {
+                Text(displayLabel)
+                    .setValueFieldStyle(size: 16)
+            }
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("restTimeField")

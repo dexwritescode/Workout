@@ -420,6 +420,28 @@ final class WorkoutUITests: XCTestCase {
     }
 
     @MainActor
+    func testRestTimeCanBeChangedDuringAWorkoutAndTheNextRestTimerUsesIt() throws {
+        let app = XCUIApplication()
+
+        loadPushDayA(app)
+        app.buttons["Start Workout"].tap()
+        app.buttons.matching(identifier: "activeWorkoutExerciseRow").firstMatch.tap()
+
+        let rest = app.buttons["restTimeField"]
+        XCTAssertTrue(rest.waitForExistence(timeout: 5), "The tracking screen shows the rest time")
+        rest.tap()
+        let wheel = app.pickerWheels.firstMatch
+        XCTAssertTrue(wheel.waitForExistence(timeout: 5), "Tapping it opens the rest-time picker")
+        wheel.adjust(toPickerWheelValue: "0:30")
+        app.staticTexts["setsHeader"].tap()
+        XCTAssertTrue(rest.label.contains("0:30"), "The badge shows the new rest time; got \(rest.label)")
+
+        app.buttons["Log Set"].tap()
+        let timer = app.staticTexts.matching(NSPredicate(format: "label MATCHES '0:[0-3][0-9]'")).firstMatch
+        XCTAssertTrue(timer.waitForExistence(timeout: 5), "The rest timer counts down from 0:30, not the default")
+    }
+
+    @MainActor
     func testAddToTemplateFromExerciseDetailAppendsTheExercise() throws {
         let app = XCUIApplication()
 

@@ -98,11 +98,23 @@ jobs:
       - name: Boot simulator in the background while the app compiles
         run: xcrun simctl boot "${{ steps.sim.outputs.udid }}" &
 
+      # Building against the generic simulator keeps xcodebuild from waiting on the booting device.
+      - name: Build for testing
+        run: |
+          xcodebuild build-for-testing \
+            -project Workout.xcodeproj \
+            -scheme Workout \
+            -destination "generic/platform=iOS Simulator" \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Wait for the simulator to finish booting
+        run: xcrun simctl bootstatus "${{ steps.sim.outputs.udid }}" -b
+
       - name: Test on ${{ matrix.device }}
         env:
           ONLY_TESTING: ${{ needs.changes.outputs.ui-tests != 'true' && '-only-testing:WorkoutTests' || '' }}
         run: |
-          xcodebuild test \
+          xcodebuild test-without-building \
             -project Workout.xcodeproj \
             -scheme Workout \
             -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.udid }}" \

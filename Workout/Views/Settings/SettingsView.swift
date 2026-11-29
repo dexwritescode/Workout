@@ -117,10 +117,10 @@ struct SettingsView: View {
                 // Acknowledgements
                 settingsSection("Acknowledgements") {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("Body diagram muscle illustrations adapted from Wikimedia Commons.")
+                        Text("Body diagram drawn with MuscleMap by Melih Colpan.")
                             .appFont(14)
                             .foregroundStyle(AppStyle.Colors.textSecondary)
-                        Text("By Termininja — CC BY-SA 3.0")
+                        Text("MIT License")
                             .appFont(13)
                             .foregroundStyle(AppStyle.Colors.textTertiary)
                     }

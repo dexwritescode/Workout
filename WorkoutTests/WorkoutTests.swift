@@ -1953,3 +1953,24 @@ struct SessionLoggedSetsTests {
         #expect(session.volume(in: .kg) == 4 * 50 * 10)
     }
 }
+
+// MARK: - Set value field
+
+@Suite("Set value field")
+struct SetValueFieldTests {
+    @Test("reads what's typed, including a trailing decimal point and an empty field")
+    func parses() {
+        #expect(SetValueField.parse("") == 0)
+        #expect(SetValueField.parse("62") == 62)
+        #expect(SetValueField.parse("62.") == 62)
+        #expect(SetValueField.parse("62.5") == 62.5)
+        #expect(SetValueField.parse("6.2.") == nil)
+    }
+
+    @Test("shows 0 as an empty field and drops trailing zeros")
+    func formats() {
+        #expect(SetValueField.format(0) == "")
+        #expect(SetValueField.format(62.5) == "62.5")
+        #expect(SetValueField.format(40) == "40")
+    }
+}

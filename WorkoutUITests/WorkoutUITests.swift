@@ -236,6 +236,36 @@ final class WorkoutUITests: XCTestCase {
     }
 
     @MainActor
+    func testTemplateWeightCascadesDownTheColumnAsTypedAndDeleted() throws {
+        let app = XCUIApplication()
+
+        app.buttons["Templates"].tap()
+        app.buttons["Manage Templates"].tap()
+        app.buttons["Add Template"].tap()
+        app.buttons["addExerciseInTemplateEditor"].tap()
+        XCTAssertTrue(app.staticTexts["Barbell Bench Press"].waitForExistence(timeout: 5))
+        app.staticTexts["Barbell Bench Press"].tap()
+        XCTAssertTrue(app.staticTexts["Barbell Bench Press"].waitForExistence(timeout: 5))
+        app.staticTexts["Barbell Bench Press"].tap()
+
+        let fields = app.textFields.matching(identifier: "templateSetWeightField")
+        XCTAssertTrue(fields.firstMatch.waitForExistence(timeout: 5))
+        XCTAssertGreaterThan(fields.count, 1, "Need rows below the first to see the cascade")
+        let values = { (0..<fields.count).map { fields.element(boundBy: $0).value as? String ?? "" } }
+        XCTAssertTrue(values().allSatisfy { !$0.contains(where: \.isNumber) }, "A new exercise starts with no planned weight; got \(values())")
+
+        let first = fields.firstMatch
+        first.tap()
+        let focused = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hasKeyboardFocus == true"), object: first)
+        XCTAssertEqual(XCTWaiter().wait(for: [focused], timeout: 3), .completed)
+        first.typeText("40")
+        XCTAssertTrue(values().allSatisfy { $0.hasPrefix("40 ") }, "Typing carries down rows that had the same value; got \(values())")
+
+        first.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 2))
+        XCTAssertTrue(values().allSatisfy { !$0.contains(where: \.isNumber) }, "Deleting it empties the whole column, not just the row; got \(values())")
+    }
+
+    @MainActor
     func testSwipingAnExerciseRowInTemplateEditorDeletesIt() throws {
         let app = XCUIApplication()
 

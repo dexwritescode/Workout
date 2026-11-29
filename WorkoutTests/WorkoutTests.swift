@@ -844,6 +844,34 @@ struct ActiveWorkoutViewModelTests {
         #expect(draft.sourceTemplateID == nil)
     }
 
+    @Test("finishWorkout renumbers sets logged out of order to 1…N, keeping their order")
+    func finishWorkoutRenumbersSets() async throws {
+        let container = try Self.makeContainer()
+        let context = container.mainContext
+
+        let draft = WorkoutTemplate.stagingTemplate(kind: .workoutStaging, in: context)
+        let exercise = makeExercise()
+        context.insert(exercise)
+        let te = TemplateExercise(order: 0, targetSets: 3, targetReps: 10)
+        te.exercise = exercise
+        te.template = draft
+        context.insert(te)
+
+        let vm = ActiveWorkoutViewModel(template: draft, modelContext: context)
+        vm.startWorkout()
+        let ce = try #require(vm.session?.completedExercises.first)
+        for (number, weight) in [(3, 70.0), (1, 50.0)] {  // set 2 never logged
+            let set = ExerciseSet(setNumber: number, weight: weight, reps: 8, isCompleted: true, rpe: nil)
+            set.completedExercise = ce
+            context.insert(set)
+            ce.sets.append(set)
+        }
+        vm.finishWorkout()
+
+        #expect(ce.loggedSets.map(\.setNumber) == [1, 2])
+        #expect(ce.loggedSets.map(\.weight) == [50, 70])
+    }
+
     @Test("cancelWorkout deletes session copies but leaves the draft's own exercises intact")
     func cancelWorkoutLeavesDraftIntact() async throws {
         let container = try Self.makeContainer()
@@ -1260,7 +1288,20 @@ struct RecoveryEngineTests {
         #expect(abs(chestDelta - primaryFatigue) < 0.001)
         #expect(abs(tricepsDelta - secondaryFatigue) < 0.001)
     }
-    
+
+    @Test("Fatigue counts a lbs set by its weight in kg")
+    func fatigueConvertsLbsToKg() throws {
+        let container = try makeTestContainer()
+        let context = container.mainContext
+        let exercise = makeExercise(primary: [.chest], secondary: [])
+        context.insert(exercise)
+        let session = makeCompletedSession(context: context, exercises: [exercise], setsPerExercise: 1, weight: 220.462, reps: 10)
+        for set in session.loggedSets { set.weightUnit = WeightUnit.lbs.rawValue }
+
+        let chest = RecoveryEngine.calculateFatigueDeltas(for: session)[.chest] ?? 0
+        #expect(abs(chest - RecoveryEngine.normalizeFatigue(volume: 1000)) < 0.001)
+    }
+
     @Test("Recovery percentage accounts for elapsed time")
     func recoveryPercentageWithTime() {
         let state = MuscleRecoveryState(muscleGroup: .chest, fatigueLevel: 0.8)
@@ -1584,6 +1625,46 @@ struct ImportServiceTests {
         #expect(result.settingsImported == true)
     }
     
+    @Test("Round trip keeps each set's unit and the session's name")
+    func importKeepsUnitAndTitle() throws {
+        let container = try makeTestContainer()
+        let context = container.mainContext
+        let exercise = makeExercise(name: "Bench Press")
+        context.insert(exercise)
+        let session = makeCompletedSession(context: context, exercises: [exercise], setsPerExercise: 2, weight: 225, reps: 5)
+        session.sessionTitle = "Push Day A"
+        for set in session.loggedSets { set.weightUnit = WeightUnit.lbs.rawValue }
+        let exported = try ExportService.exportAll(modelContext: context)
+
+        let container2 = try makeTestContainer()
+        let context2 = container2.mainContext
+        context2.insert(makeExercise(name: "Bench Press"))
+        _ = try ImportService.importData(from: exported, modelContext: context2)
+
+        let imported = try #require(try context2.fetch(FetchDescriptor<WorkoutSession>()).first)
+        #expect(imported.displayName == "Push Day A")
+        #expect(imported.loggedSets.count == 2)
+        #expect(imported.loggedSets.allSatisfy { $0.storedWeightUnit == .lbs && $0.weight == 225 })
+    }
+
+    @Test("Sets from exports made before units were recorded import as kg")
+    func importOldExportAsKg() throws {
+        let json = """
+        {"exportDate": "2026-01-01T00:00:00Z", "version": 1, "settings": null,
+         "sessions": [{"id": "\(UUID().uuidString)", "templateName": "Old", "startTime": "2026-01-01T10:00:00Z",
+           "endTime": "2026-01-01T11:00:00Z", "notes": null,
+           "exercises": [{"name": "Squat", "order": 0,
+             "sets": [{"setNumber": 1, "weight": 100, "reps": 5, "rpe": null, "completedAt": null}]}]}]}
+        """
+        let container = try makeTestContainer()
+        let context = container.mainContext
+        context.insert(makeExercise(name: "Squat"))
+        _ = try ImportService.importData(from: Data(json.utf8), modelContext: context)
+
+        let imported = try #require(try context.fetch(FetchDescriptor<WorkoutSession>()).first)
+        #expect(imported.loggedSets.map(\.storedWeightUnit) == [.kg])
+    }
+
     @Test("Import skips duplicate sessions by ID")
     func importSkipsDuplicates() throws {
         let container = try makeTestContainer()
@@ -1748,5 +1829,127 @@ struct ImportServiceTests {
         #expect(result.settingsImported == false)
         #expect(settings.unit == .lbs)
         #expect(settings.defaultRestTime == 120)
+    }
+}
+
+// MARK: - Weight formatting
+
+@Suite("Weight formatting")
+struct WeightFormattingTests {
+
+    @Test("number drops trailing zeros and keeps up to the requested decimals")
+    func number() {
+        #expect(WeightUnit.number(60) == "60")
+        #expect(WeightUnit.number(102.5) == "102.5")
+        #expect(WeightUnit.number(44.0925) == "44.1")
+        #expect(WeightUnit.number(1.25, maxDecimals: 2) == "1.25")
+        #expect(WeightUnit.number(1000) == "1000")
+    }
+
+    @Test("volume converts each set from the unit it was logged in")
+    func volumeConverts() {
+        let kgSet = ExerciseSet(setNumber: 1, weight: 100, reps: 10, isCompleted: true)
+        let lbsSet = ExerciseSet(setNumber: 2, weight: 100, reps: 10, isCompleted: true)
+        lbsSet.weightUnit = WeightUnit.lbs.rawValue
+        let skipped = ExerciseSet(setNumber: 3, weight: 100, reps: 10, isCompleted: false)
+
+        let inLbs = WeightUnit.lbs.volume(of: [kgSet, lbsSet, skipped])
+        #expect(abs(inLbs - (2204.62 + 1000)) < 0.01)
+        let inKg = WeightUnit.kg.volume(of: [kgSet, lbsSet, skipped])
+        #expect(abs(inKg - (1000 + 1000 / 2.20462)) < 0.01)
+    }
+
+    @Test("a set's weight reads back in any unit, so edits after a unit switch don't change it")
+    func setWeightInUnit() {
+        let set = ExerciseSet(setNumber: 1, weight: 100, reps: 5, isCompleted: true)
+        #expect(set.weight(in: .kg) == 100)
+        #expect(abs(set.weight(in: .lbs) - 220.462) < 0.01)
+        set.weightUnit = WeightUnit.lbs.rawValue
+        #expect(abs(set.weight(in: .kg) - 100 / 2.20462) < 0.01)
+    }
+
+    @Test("formattedVolume abbreviates and names the unit")
+    func formattedVolume() {
+        #expect(WeightUnit.kg.formattedVolume(950) == "950 kg")
+        #expect(WeightUnit.lbs.formattedVolume(1700) == "1.7k lbs")
+        #expect(WeightUnit.kg.formattedVolume(1_200_000) == "1.2M kg")
+        #expect(WeightUnit.kg.formattedVolume(999_960) == "1.0M kg")
+        #expect(WeightUnit.kg.formattedVolume(999.6) == "1.0k kg")
+        #expect(WeightUnit.lbs.formattedVolume(1300, withUnit: false) == "1.3k")
+    }
+}
+
+// MARK: - Plate style
+
+@Suite("Plate style")
+struct PlateStyleTests {
+
+    @Test("lbs plates get the same colours as their kg counterparts by rank")
+    func lbsMatchKgByRank() {
+        let pairs: [(kg: Double, lbs: Double)] = [(25, 45), (20, 35), (15, 25), (10, 10), (5, 5)]
+        for pair in pairs {
+            #expect(PlateStyle.color(pair.kg, unit: .kg) == PlateStyle.color(pair.lbs, unit: .lbs))
+            #expect(PlateStyle.height(pair.kg, unit: .kg) == PlateStyle.height(pair.lbs, unit: .lbs))
+        }
+    }
+
+    @Test("the three largest lbs plates are all different colours")
+    func largestLbsDistinct() {
+        let colours = [45.0, 35, 25].map { PlateStyle.color($0, unit: .lbs) }
+        #expect(Set(colours.map { "\($0)" }).count == 3)
+    }
+}
+
+// MARK: - Logged sets
+
+@Suite("Session logged sets")
+struct SessionLoggedSetsTests {
+
+    @MainActor
+    private static func makeContainer() throws -> ModelContainer {
+        let schema = Schema(SchemaV1.models)
+        let config = ModelConfiguration(isStoredInMemoryOnly: true)
+        return try ModelContainer(for: schema, configurations: [config])
+    }
+
+    @Test("an appended exercise goes after the highest order, even with gaps from deletes")
+    @MainActor
+    func nextExerciseOrderSkipsGaps() throws {
+        let container = try Self.makeContainer()
+        let context = container.mainContext
+        let template = WorkoutTemplate(name: "T")
+        context.insert(template)
+        #expect(template.nextExerciseOrder == 0)
+        for order in [1, 2] {  // order 0 was deleted
+            let te = TemplateExercise(order: order, targetSets: 3, targetReps: 10, restSeconds: 0)
+            te.template = template
+            context.insert(te)
+        }
+        #expect(template.nextExerciseOrder == 3)
+    }
+
+    @Test("counts every completed set, and every exercise with at least one")
+    @MainActor
+    func countsPartlyDoneExercises() throws {
+        let container = try Self.makeContainer()
+        let context = container.mainContext
+        let session = WorkoutSession()
+        context.insert(session)
+
+        // Exercise 0: 3 of 3 sets done. Exercise 1: 1 of 3 done. Exercise 2: nothing done.
+        for (order, done) in [3, 1, 0].enumerated() {
+            let ce = CompletedExercise(order: order)
+            ce.session = session
+            context.insert(ce)
+            for n in 1...3 {
+                let set = ExerciseSet(setNumber: n, weight: 50, reps: 10, isCompleted: n <= done)
+                set.completedExercise = ce
+                context.insert(set)
+            }
+        }
+
+        #expect(session.loggedSets.count == 4)
+        #expect(session.loggedExercises.map(\.order) == [0, 1])
+        #expect(session.volume(in: .kg) == 4 * 50 * 10)
     }
 }

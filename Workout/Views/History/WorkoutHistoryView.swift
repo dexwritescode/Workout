@@ -24,12 +24,12 @@ struct WorkoutHistoryView: View {
                 // Header
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Log")
-                        .font(.system(size: 13, weight: .medium))
+                        .appFont(13, weight: .medium)
                         .foregroundStyle(AppStyle.Colors.textTertiary)
                         .textCase(.uppercase)
                         .tracking(0.6)
                     Text("History")
-                        .font(.system(size: 26, weight: .heavy))
+                        .appFont(26, weight: .heavy)
                         .foregroundStyle(AppStyle.Colors.text)
                 }
                 .padding(.bottom, 20)
@@ -65,9 +65,10 @@ struct WorkoutHistoryView: View {
                     WorkoutProgressView()
                 } label: {
                     Image(systemName: "chart.bar")
-                        .font(.system(size: 15))
+                        .appFont(15)
                         .foregroundStyle(AppStyle.Colors.textSecondary)
                 }
+                .accessibilityLabel("Progress")
                 .accessibilityIdentifier("progressButton")
             }
         }
@@ -76,30 +77,11 @@ struct WorkoutHistoryView: View {
     // MARK: - Stats Strip
 
     private var statsStrip: some View {
-        HStack(spacing: 8) {
-            statPill(value: "\(sessions.count)", label: "Workouts")
-            statPill(value: "\(totalSets)", label: "Total Sets")
-            statPill(value: formatVolume(totalVolume), label: "Volume")
+        AdaptiveStack(spacing: 8) {
+            StatTile(value: "\(sessions.count)", label: "Workouts")
+            StatTile(value: "\(totalSets)", label: "Total Sets")
+            StatTile(value: userUnit.formattedVolume(totalVolume), label: "Volume")
         }
-    }
-
-    private func statPill(value: String, label: String) -> some View {
-        VStack(spacing: 2) {
-            Text(value)
-                .font(.system(size: 16, weight: .heavy))
-                .foregroundStyle(AppStyle.Colors.brand)
-            Text(label)
-                .font(.system(size: 10, weight: .medium))
-                .foregroundStyle(AppStyle.Colors.textTertiary)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 12)
-        .background(AppStyle.Colors.surface1)
-        .clipShape(RoundedRectangle(cornerRadius: AppStyle.Radius.medium))
-        .overlay(
-            RoundedRectangle(cornerRadius: AppStyle.Radius.medium)
-                .stroke(AppStyle.Colors.border, lineWidth: 1)
-        )
     }
 
     // MARK: - Session Row
@@ -116,46 +98,40 @@ struct WorkoutHistoryView: View {
                 )
                 .overlay(
                     Image(systemName: "dumbbell")
-                        .font(.system(size: 16))
+                        .appFont(16)
                         .foregroundStyle(AppStyle.Colors.brand)
                 )
+                .hiddenAtAccessibilitySizes()
 
-            VStack(alignment: .leading, spacing: 3) {
-                Text(session.displayName)
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(AppStyle.Colors.text)
+            VStack(alignment: .leading, spacing: 4) {
+                AdaptiveStack(verticalAlignment: .firstTextBaseline, spacing: 8) {
+                    Text(session.displayName)
+                        .appFont(15, weight: .semibold)
+                        .foregroundStyle(AppStyle.Colors.text)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Text(session.startTime.formatted(.dateTime.month(.abbreviated).day()))
+                        .appFont(13)
+                        .foregroundStyle(AppStyle.Colors.textSecondary)
+                }
 
-                HStack(spacing: 10) {
+                AdaptiveStack(spacing: 10) {
                     if let duration = session.duration {
                         Label(formatDuration(duration), systemImage: "clock")
-                            .font(.system(size: 13))
-                            .foregroundStyle(AppStyle.Colors.textTertiary)
                     }
-                    let setCount = session.completedExercises.flatMap { $0.sets.filter(\.isCompleted) }.count
-                    Label("\(setCount) sets", systemImage: "square.grid.2x2")
-                        .font(.system(size: 13))
-                        .foregroundStyle(AppStyle.Colors.textTertiary)
+                    Label("^[\(session.loggedSets.count) set](inflect: true)", systemImage: "square.grid.2x2")
+                    let vol = sessionVolume(session)
+                    if vol > 0 {
+                        Label(userUnit.formattedVolume(vol), systemImage: "scalemass")
+                    }
                 }
+                .labelStyle(.compact)
+                .appFont(13)
+                .foregroundStyle(AppStyle.Colors.textTertiary)
             }
 
-            Spacer()
-
-            VStack(alignment: .trailing, spacing: 2) {
-                Text(session.startTime.formatted(.dateTime.month(.abbreviated).day()))
-                    .font(.system(size: 13))
-                    .foregroundStyle(AppStyle.Colors.textSecondary)
-
-                let vol = sessionVolume(session)
-                if vol > 0 {
-                    Text(formatVolume(vol))
-                        .font(.system(size: 11))
-                        .foregroundStyle(AppStyle.Colors.textTertiary)
-                }
-
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 11))
-                    .foregroundStyle(AppStyle.Colors.textTertiary)
-            }
+            Image(systemName: "chevron.right")
+                .appFont(12, weight: .semibold)
+                .foregroundStyle(AppStyle.Colors.textTertiary)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 14)
@@ -172,13 +148,13 @@ struct WorkoutHistoryView: View {
     private var emptyState: some View {
         VStack(spacing: 12) {
             Image(systemName: "calendar")
-                .font(.system(size: 40))
+                .appFont(40)
                 .foregroundStyle(AppStyle.Colors.textTertiary)
             Text("No Workouts Yet")
-                .font(.system(size: 16, weight: .semibold))
+                .appFont(16, weight: .semibold)
                 .foregroundStyle(AppStyle.Colors.text)
             Text("Completed workouts will appear here.")
-                .font(.system(size: 14))
+                .appFont(14)
                 .foregroundStyle(AppStyle.Colors.textSecondary)
         }
         .frame(maxWidth: .infinity)
@@ -188,17 +164,15 @@ struct WorkoutHistoryView: View {
     // MARK: - Helpers
 
     private var totalSets: Int {
-        sessions.flatMap { $0.completedExercises.flatMap { $0.sets.filter(\.isCompleted) } }.count
+        sessions.reduce(0) { $0 + $1.loggedSets.count }
     }
 
     private var totalVolume: Double {
-        sessions.flatMap { $0.completedExercises.flatMap { $0.sets.filter(\.isCompleted) } }
-            .reduce(0.0) { $0 + $1.weight * Double($1.reps) }
+        sessions.reduce(0.0) { $0 + $1.volume(in: userUnit) }
     }
 
     private func sessionVolume(_ session: WorkoutSession) -> Double {
-        session.completedExercises.flatMap { $0.sets.filter(\.isCompleted) }
-            .reduce(0.0) { $0 + $1.weight * Double($1.reps) }
+        session.volume(in: userUnit)
     }
 
     private func formatDuration(_ interval: TimeInterval) -> String {
@@ -209,13 +183,6 @@ struct WorkoutHistoryView: View {
         return "\(minutes) min"
     }
 
-    private func formatVolume(_ volume: Double) -> String {
-        let u = userUnit.abbreviation
-        if volume >= 1000 {
-            return String(format: "%.1fk \(u)", volume / 1000)
-        }
-        return String(format: "%.0f \(u)", volume)
-    }
 }
 
 #Preview {

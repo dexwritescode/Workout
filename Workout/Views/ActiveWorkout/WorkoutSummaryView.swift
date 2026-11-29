@@ -6,6 +6,7 @@
 //  Post-workout summary: stats grid, muscles trained pills, save/discard.
 //
 
+import SwiftData
 import SwiftUI
 
 struct WorkoutSummaryView: View {
@@ -13,6 +14,10 @@ struct WorkoutSummaryView: View {
     let templateName: String
     let onSave: (String) -> Void
     let onDiscard: () -> Void
+
+    @Query private var allSettings: [UserSettings]
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    private var userUnit: WeightUnit { allSettings.first?.unit ?? .kg }
 
     @State private var notes: String = ""
     @State private var showDiscardConfirmation = false
@@ -36,12 +41,12 @@ struct WorkoutSummaryView: View {
                         .opacity(showContent ? 1 : 0)
 
                     Text("Workout Complete!")
-                        .font(.system(size: 24, weight: .heavy))
+                        .appFont(24, weight: .heavy)
                         .foregroundStyle(AppStyle.Colors.text)
                         .padding(.bottom, 6)
 
                     Text(templateName)
-                        .font(.system(size: 15))
+                        .appFont(15)
                         .foregroundStyle(AppStyle.Colors.textSecondary)
                         .padding(.bottom, 28)
 
@@ -143,7 +148,7 @@ struct WorkoutSummaryView: View {
                 .shadow(color: AppStyle.Colors.success.opacity(0.2), radius: 16)
 
             Image(systemName: "checkmark")
-                .font(.system(size: 32, weight: .bold))
+                .appFont(32, weight: .bold)
                 .foregroundStyle(AppStyle.Colors.success)
         }
     }
@@ -151,31 +156,12 @@ struct WorkoutSummaryView: View {
     // MARK: - Stats Grid
 
     private var statsGrid: some View {
-        LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
-            statCard(value: ActiveWorkoutViewModel.formatDuration(summary.duration), label: "Duration")
-            statCard(value: "\(summary.totalSets)", label: "Sets")
-            statCard(value: "\(summary.exercisesCompleted)", label: "Exercises")
-            statCard(value: formatVolume(summary.totalVolume), label: "Volume")
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: dynamicTypeSize.isAccessibilitySize ? 1 : 2), spacing: 10) {
+            StatTile(value: ActiveWorkoutViewModel.formatDuration(summary.duration), label: "Duration", large: true)
+            StatTile(value: "\(summary.totalSets)", label: "Sets", large: true)
+            StatTile(value: "\(summary.exercisesCompleted)", label: "Exercises", large: true)
+            StatTile(value: userUnit.formattedVolume(WeightUnit.kg.convert(summary.totalVolume, to: userUnit)), label: "Volume", large: true)
         }
-    }
-
-    private func statCard(value: String, label: String) -> some View {
-        VStack(spacing: 4) {
-            Text(value)
-                .font(.system(size: 22, weight: .heavy))
-                .foregroundStyle(AppStyle.Colors.brand)
-            Text(label)
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(AppStyle.Colors.textSecondary)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(16)
-        .background(AppStyle.Colors.surface1)
-        .clipShape(RoundedRectangle(cornerRadius: AppStyle.Radius.card))
-        .overlay(
-            RoundedRectangle(cornerRadius: AppStyle.Radius.card)
-                .stroke(AppStyle.Colors.border, lineWidth: 1)
-        )
     }
 
     // MARK: - Muscles Trained
@@ -188,7 +174,7 @@ struct WorkoutSummaryView: View {
             FlowLayout(spacing: 8) {
                 ForEach(summary.musclesWorked.keys.sorted(by: { $0.rawValue < $1.rawValue }), id: \.self) { muscle in
                     Text(muscle.rawValue)
-                        .font(.system(size: 13, weight: .semibold))
+                        .appFont(13, weight: .semibold)
                         .foregroundStyle(AppStyle.Colors.brand)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 5)
@@ -217,18 +203,18 @@ struct WorkoutSummaryView: View {
             ForEach(Array(summary.exerciseBreakdowns.enumerated()), id: \.offset) { index, breakdown in
                 VStack(alignment: .leading, spacing: 6) {
                     Text(breakdown.name)
-                        .font(.system(size: 15, weight: .semibold))
+                        .appFont(15, weight: .semibold)
                         .foregroundStyle(AppStyle.Colors.text)
 
                     ForEach(breakdown.sets, id: \.setNumber) { set in
                         HStack {
                             Text("Set \(set.setNumber)")
-                                .font(.system(size: 13))
+                                .appFont(13)
                                 .foregroundStyle(AppStyle.Colors.textTertiary)
                                 .frame(width: 44, alignment: .leading)
 
-                            Text(String(format: "%.1f kg × %d", set.weight, set.reps))
-                                .font(.system(size: 13))
+                            Text("\(userUnit.display(set.weight, storedIn: set.unit)) × \(set.reps)")
+                                .appFont(13)
                                 .foregroundStyle(AppStyle.Colors.textSecondary)
 
                             Spacer()
@@ -260,21 +246,21 @@ struct WorkoutSummaryView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
                         Label("Note", systemImage: "pencil")
-                            .font(.system(size: 13, weight: .semibold))
+                            .appFont(13, weight: .semibold)
                             .foregroundStyle(AppStyle.Colors.textSecondary)
                         Spacer()
                         Button("Done") {
                             showNotes = false
                             notesFieldFocused = false
                         }
-                        .font(.system(size: 13, weight: .semibold))
+                        .appFont(13, weight: .semibold)
                         .foregroundStyle(AppStyle.Colors.brand)
                     }
                     TextEditor(text: $notes)
                         .focused($notesFieldFocused)
                         .scrollContentBackground(.hidden)
                         .background(Color.clear)
-                        .font(.system(size: 15))
+                        .appFont(15)
                         .foregroundStyle(AppStyle.Colors.text)
                         .frame(minHeight: 80)
                 }
@@ -294,14 +280,14 @@ struct WorkoutSummaryView: View {
                         Image(systemName: "pencil")
                             .foregroundStyle(AppStyle.Colors.textSecondary)
                         Text(notes.isEmpty ? "Add a note" : notes)
-                            .font(.system(size: 15))
+                            .appFont(15)
                             .foregroundStyle(notes.isEmpty ? AppStyle.Colors.textSecondary : AppStyle.Colors.text)
                             .lineLimit(3)
                             .multilineTextAlignment(.leading)
                         Spacer()
                         if !notes.isEmpty {
                             Image(systemName: "chevron.right")
-                                .font(.system(size: 12))
+                                .appFont(12)
                                 .foregroundStyle(AppStyle.Colors.textTertiary)
                         }
                     }
@@ -317,13 +303,6 @@ struct WorkoutSummaryView: View {
             }
         }
     }
-
-    private func formatVolume(_ volume: Double) -> String {
-        if volume >= 1000 {
-            return String(format: "%.1fk", volume / 1000)
-        }
-        return String(format: "%.0f", volume)
-    }
 }
 
 #Preview {
@@ -336,9 +315,9 @@ struct WorkoutSummaryView: View {
             totalVolume: 8500,
             exerciseBreakdowns: [
                 .init(name: "Barbell Bench Press", sets: [
-                    .init(setNumber: 1, weight: 100, reps: 8),
-                    .init(setNumber: 2, weight: 100, reps: 8),
-                    .init(setNumber: 3, weight: 95, reps: 7),
+                    .init(setNumber: 1, weight: 100, unit: .kg, reps: 8),
+                    .init(setNumber: 2, weight: 100, unit: .kg, reps: 8),
+                    .init(setNumber: 3, weight: 95, unit: .kg, reps: 7),
                 ]),
             ],
             musclesWorked: [

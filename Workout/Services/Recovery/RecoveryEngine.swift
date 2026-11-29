@@ -32,14 +32,12 @@ struct RecoveryEngine {
     static func calculateFatigueDeltas(for session: WorkoutSession) -> [MuscleGroup: Double] {
         var muscleVolume: [MuscleGroup: Double] = [:]
         
-        for completedExercise in session.completedExercises {
+        for completedExercise in session.loggedExercises {
             guard let exercise = completedExercise.exercise else { continue }
-            
-            let completedSets = completedExercise.sets.filter(\.isCompleted)
-            guard !completedSets.isEmpty else { continue }
-            
-            // Volume = sum of (weight × reps) across all completed sets
-            let volume = completedSets.reduce(0.0) { $0 + $1.weight * Double($1.reps) }
+
+            // Volume = sum of (weight × reps) across all logged sets, in kg whatever unit each
+            // set was logged in, so the fatigue curve below means the same for every user.
+            let volume = WeightUnit.kg.volume(of: completedExercise.loggedSets)
             
             // Primary muscles get full volume
             for muscle in exercise.primaryMuscleGroups {

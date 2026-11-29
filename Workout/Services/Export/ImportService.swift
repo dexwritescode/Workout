@@ -74,6 +74,7 @@ struct ImportService {
             )
             session.endTime = sessionExport.endTime
             session.notes = sessionExport.notes
+            session.sessionTitle = sessionExport.templateName
             session.isCompleted = true
             modelContext.insert(session)
             
@@ -92,6 +93,7 @@ struct ImportService {
                         rpe: setExport.rpe
                     )
                     set.completedAt = setExport.completedAt
+                    set.weightUnit = (setExport.weightUnit.flatMap(WeightUnit.init(rawValue:)) ?? .kg).rawValue
                     set.completedExercise = ce
                     modelContext.insert(set)
                 }

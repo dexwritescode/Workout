@@ -168,20 +168,21 @@ struct TemplateEditorView: View {
                     cornerRadius: 8
                 )
                 .frame(width: 44, height: 44)
+                .hiddenAtAccessibilitySizes()
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(te.exercise?.name ?? "Unknown")
-                        .font(.system(size: 15, weight: .semibold))
+                        .appFont(15, weight: .semibold)
                         .foregroundStyle(AppStyle.Colors.text)
-                    Text("\(te.targetSets) sets · \(te.exercise?.primaryMusclesDisplayString ?? "")")
-                        .font(.system(size: 13))
+                    Text("^[\(te.targetSets) set](inflect: true) · \(te.exercise?.primaryMusclesDisplayString ?? "")")
+                        .appFont(13)
                         .foregroundStyle(AppStyle.Colors.textTertiary)
                 }
 
                 Spacer()
 
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 12, weight: .semibold))
+                    .appFont(12, weight: .semibold)
                     .foregroundStyle(AppStyle.Colors.textTertiary)
             }
             .padding(.horizontal, 14)
@@ -201,7 +202,7 @@ struct TemplateEditorView: View {
 
     private func addExercise(_ exercise: Exercise) {
         guard let stagingTemplate else { return }
-        let te = TemplateExercise(order: stagingTemplate.exercises.count, targetSets: 3, targetReps: 10, restSeconds: 0)
+        let te = TemplateExercise(order: stagingTemplate.nextExerciseOrder, targetSets: 3, targetReps: 10, restSeconds: 0)
         te.exercise = exercise
         te.template = stagingTemplate
         modelContext.insert(te)

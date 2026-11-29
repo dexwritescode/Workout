@@ -23,15 +23,16 @@ enum AppStyle {
 
         // Text
         static let text = Color(hex: 0xF0F0F3)
-        static let textSecondary = Color(hex: 0x86868F)
-        static let textTertiary = Color(hex: 0x55555C)
+        static let textSecondary = Color(hex: 0xA6A6AE)
+        static let textTertiary = Color(hex: 0x8B8B91)
 
         // Borders
         static let border = Color.white.opacity(0.07)
         static let borderStrong = Color.white.opacity(0.12)
 
-        // Brand / Accent (dynamic — driven by ThemeManager)
-        static var brand: Color { ThemeManager.shared.brandColor }
+        // Brand (Forge orange). Selectable accent colours were removed; see the
+        // archive/accent-color branch.
+        static let brand = Color(hex: 0xFF8C32)
 
         // Semantic status
         static let success = Color(hex: 0x34C76A)
@@ -63,30 +64,6 @@ enum AppStyle {
         /// Ring/stroke background tint (0.2)
         static func ringTrack(_ color: Color) -> Color {
             color.opacity(0.2)
-        }
-    }
-
-    // MARK: - Accent Themes
-
-    enum AccentTheme: String, CaseIterable {
-        case forge
-        case carbon
-        case pulse
-
-        var name: String {
-            switch self {
-            case .forge: return "Forge"
-            case .carbon: return "Carbon"
-            case .pulse: return "Pulse"
-            }
-        }
-
-        var color: Color {
-            switch self {
-            case .forge: return Color(hex: 0xFF8C32)
-            case .carbon: return Color(hex: 0x50A0FF)
-            case .pulse: return Color(hex: 0x32D278)
-            }
         }
     }
 
@@ -125,17 +102,8 @@ enum AppStyle {
         static let heroLarge: CGFloat = 56
     }
 
-    // MARK: - Typography
-
-    enum Typography {
-        static func mono(_ size: CGFloat, weight: Font.Weight = .bold) -> Font {
-            .system(size: size, weight: weight, design: .monospaced)
-        }
-
-        static let largeTitle: Font = .system(size: 26, weight: .heavy)
-        static let sectionHeader: Font = .system(size: 11, weight: .semibold)
-        static let statValue: Font = .system(size: 28, weight: .black)
-    }
+    // Fonts: use `.appFont(size, weight:, design:)` (ScaledFont.swift), which scales with
+    // Dynamic Type. Never `.font(.system(size:))`.
 
     // MARK: - Section Header Style
 
@@ -143,7 +111,7 @@ enum AppStyle {
     struct SectionHeaderStyle: ViewModifier {
         func body(content: Content) -> some View {
             content
-                .font(.system(size: 11, weight: .semibold))
+                .appFont(11, weight: .semibold)
                 .foregroundStyle(Colors.textSecondary)
                 .textCase(.uppercase)
                 .tracking(0.7)

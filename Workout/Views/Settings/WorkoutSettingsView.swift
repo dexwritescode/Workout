@@ -27,12 +27,12 @@ struct WorkoutSettingsView: View {
             VStack(alignment: .leading, spacing: 0) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Workout")
-                        .font(.system(size: 13, weight: .medium))
+                        .appFont(13, weight: .medium)
                         .foregroundStyle(AppStyle.Colors.textTertiary)
                         .textCase(.uppercase)
                         .tracking(0.6)
                     Text("Workout Settings")
-                        .font(.system(size: 26, weight: .heavy))
+                        .appFont(26, weight: .heavy)
                         .foregroundStyle(AppStyle.Colors.text)
                 }
                 .padding(.bottom, 20)
@@ -41,7 +41,7 @@ struct WorkoutSettingsView: View {
                     NavigationLink {
                         WeeklyScheduleView()
                     } label: {
-                        settingRowWithChevron(label: "Weekly Schedule", value: scheduleSummary)
+                        SettingsRow(label: "Weekly Schedule", value: scheduleSummary)
                     }
                     .buttonStyle(.plain)
                 }
@@ -71,40 +71,6 @@ struct WorkoutSettingsView: View {
             )
         }
         .padding(.bottom, 24)
-    }
-
-    private func pickerRow<P: View>(_ label: String, @ViewBuilder picker: () -> P) -> some View {
-        HStack {
-            Text(label)
-                .font(.system(size: 16))
-                .foregroundStyle(AppStyle.Colors.text)
-            Spacer()
-            picker()
-                .tint(AppStyle.Colors.textSecondary)
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 5)
-    }
-
-    private func settingRowWithChevron(label: String, value: String?) -> some View {
-        HStack {
-            Text(label)
-                .font(.system(size: 16))
-                .foregroundStyle(AppStyle.Colors.text)
-            Spacer()
-            if let value {
-                Text(value)
-                    .font(.system(size: 15))
-                    .foregroundStyle(AppStyle.Colors.textSecondary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-            }
-            Image(systemName: "chevron.right")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(AppStyle.Colors.textTertiary)
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 13)
     }
 
     private var sectionDivider: some View {

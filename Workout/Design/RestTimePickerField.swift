@@ -38,8 +38,7 @@ struct RestTimePickerField: View {
             isPresented = true
         } label: {
             Text(displayLabel)
-                .frame(maxWidth: .infinity)
-                .setValueFieldStyle()
+                .setValueFieldStyle(size: 16)
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("restTimeField")
@@ -61,7 +60,7 @@ struct RestTimePickerField: View {
                         seconds = 0
                         isPresented = false
                     }
-                    .font(.system(size: 14, weight: .semibold))
+                    .appFont(14, weight: .semibold)
                     .foregroundStyle(AppStyle.Colors.brand)
                 }
             }

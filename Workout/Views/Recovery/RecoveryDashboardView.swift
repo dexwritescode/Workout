@@ -30,6 +30,9 @@ struct RecoveryDashboardView: View {
         return total / Double(recoveryStates.count)
     }
 
+    /// Fits "100%" at any text size, so the column never wraps.
+    @ScaledMetric(relativeTo: .subheadline) private var percentColumnWidth: CGFloat = 44
+
     private var daysSinceLastWorkout: Int? {
         let dates = recoveryStates.compactMap(\.lastWorkedDate)
         guard let latest = dates.max() else { return nil }
@@ -43,12 +46,12 @@ struct RecoveryDashboardView: View {
                     // Header
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Today")
-                            .font(.system(size: 13, weight: .medium))
+                            .appFont(13, weight: .medium)
                             .foregroundStyle(AppStyle.Colors.textTertiary)
                             .textCase(.uppercase)
                             .tracking(0.6)
                         Text("Recovery")
-                            .font(.system(size: 26, weight: .heavy))
+                            .appFont(26, weight: .heavy)
                             .foregroundStyle(AppStyle.Colors.text)
                     }
                     .padding(.bottom, 16)
@@ -83,14 +86,15 @@ struct RecoveryDashboardView: View {
     // MARK: - Stats Row
 
     private var statsRow: some View {
-        HStack(spacing: 10) {
+        AdaptiveStack(spacing: 10) {
             // Days since last workout
             VStack(alignment: .leading, spacing: 4) {
-                Text("\(daysSinceLastWorkout ?? 0)")
-                    .font(.system(size: 28, weight: .black))
+                // "—" before the first workout: "0 days" would claim one happened today.
+                Text(daysSinceLastWorkout.map(String.init) ?? "—")
+                    .appFont(28, weight: .black)
                     .foregroundStyle(AppStyle.Colors.text)
                 Text("Days since last\nworkout")
-                    .font(.system(size: 10, weight: .semibold))
+                    .appFont(10, weight: .semibold)
                     .foregroundStyle(AppStyle.Colors.textTertiary)
                     .textCase(.uppercase)
                     .tracking(0.6)
@@ -108,10 +112,10 @@ struct RecoveryDashboardView: View {
             // Overall recovery
             VStack(alignment: .leading, spacing: 4) {
                 Text("\(Int(overallRecovery * 100))%")
-                    .font(.system(size: 28, weight: .black))
+                    .appFont(28, weight: .black)
                     .foregroundStyle(AppStyle.recoveryColor(overallRecovery))
                 Text("Overall\nrecovery")
-                    .font(.system(size: 10, weight: .semibold))
+                    .appFont(10, weight: .semibold)
                     .foregroundStyle(AppStyle.Colors.textTertiary)
                     .textCase(.uppercase)
                     .tracking(0.6)
@@ -167,18 +171,20 @@ struct RecoveryDashboardView: View {
 
                     HStack(spacing: 12) {
                         Text("\(pctInt)%")
-                            .font(.system(size: 14, weight: .medium))
+                            .appFont(14, weight: .medium)
                             .foregroundStyle(AppStyle.Colors.textSecondary)
-                            .frame(width: 36, alignment: .leading)
+                            .lineLimit(1)
+                            .fixedSize()
+                            .frame(minWidth: percentColumnWidth, alignment: .leading)
 
                         VStack(alignment: .leading, spacing: 5) {
-                            HStack {
+                            AdaptiveStack(spacing: 2) {
                                 Text(state.muscle?.rawValue ?? state.muscleGroup)
-                                    .font(.system(size: 14, weight: .medium))
+                                    .appFont(14, weight: .medium)
                                     .foregroundStyle(AppStyle.Colors.text)
-                                Spacer()
+                                    .frame(maxWidth: .infinity, alignment: .leading)
                                 Text(statusLabel)
-                                    .font(.system(size: 11, weight: .semibold))
+                                    .appFont(11, weight: .semibold)
                                     .foregroundStyle(color)
                             }
 
@@ -232,13 +238,13 @@ struct RecoveryDashboardView: View {
     private var emptyState: some View {
         VStack(spacing: 12) {
             Image(systemName: "heart.circle")
-                .font(.system(size: 40))
+                .appFont(40)
                 .foregroundStyle(AppStyle.Colors.textTertiary)
             Text("No Recovery Data")
-                .font(.system(size: 16, weight: .semibold))
+                .appFont(16, weight: .semibold)
                 .foregroundStyle(AppStyle.Colors.text)
             Text("Complete a workout to start tracking muscle recovery.")
-                .font(.system(size: 14))
+                .appFont(14)
                 .foregroundStyle(AppStyle.Colors.textSecondary)
                 .multilineTextAlignment(.center)
         }

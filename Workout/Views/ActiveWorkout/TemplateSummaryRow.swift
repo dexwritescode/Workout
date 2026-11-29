@@ -22,40 +22,40 @@ struct TemplateSummaryRow: View {
                 )
                 .overlay(
                     Image(systemName: "dumbbell")
-                        .font(.system(size: 16))
+                        .appFont(16)
                         .foregroundStyle(AppStyle.Colors.brand)
                 )
+                .hiddenAtAccessibilitySizes()
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(template.name)
-                    .font(.system(size: 16, weight: .semibold))
+                    .appFont(16, weight: .semibold)
                     .foregroundStyle(AppStyle.Colors.text)
 
                 if !template.templateDescription.isEmpty {
                     Text(template.templateDescription)
-                        .font(.system(size: 13))
+                        .appFont(13)
                         .foregroundStyle(AppStyle.Colors.textSecondary)
-                        .lineLimit(1)
+                        .lineLimit(2)
                 }
 
-                HStack(spacing: 10) {
-                    Label("\(template.exercises.count) exercises", systemImage: "square.grid.2x2")
-                        .font(.system(size: 11))
+                AdaptiveStack(spacing: 10) {
+                    Label("^[\(template.exercises.count) exercise](inflect: true)", systemImage: "square.grid.2x2")
+                        .appFont(11)
                         .foregroundStyle(AppStyle.Colors.textTertiary)
-                        .lineLimit(1)
 
                     if let lastUsed = template.lastUsedDate {
                         Label(lastUsed.formatted(.relative(presentation: .named)), systemImage: "calendar")
-                            .font(.system(size: 11))
+                            .appFont(11)
                             .foregroundStyle(AppStyle.Colors.textTertiary)
-                            .lineLimit(1)
                     }
                 }
                 .padding(.top, 3)
             }
 
-            Spacer()
+            Spacer(minLength: 0)
         }
+        .labelStyle(.compact)
         .padding(.horizontal, 16)
         .padding(.vertical, 14)
         .contentShape(Rectangle())

@@ -52,20 +52,22 @@ struct WeeklyScheduleView: View {
             HStack(spacing: 12) {
                 statusDot(isAssigned: templateName != nil)
 
-                Text(weekday.fullName)
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(AppStyle.Colors.text)
+                AdaptiveStack(spacing: 2) {
+                    Text(weekday.fullName)
+                        .appFont(16, weight: .semibold)
+                        .foregroundStyle(AppStyle.Colors.text)
+                        .frame(maxWidth: .infinity, alignment: .leading)
 
-                Spacer()
-
-                Text(templateName ?? "None")
-                    .font(.system(size: 15, weight: templateName != nil ? .medium : .regular))
-                    .foregroundStyle(templateName != nil ? AppStyle.Colors.brand : AppStyle.Colors.textTertiary)
+                    Text(templateName ?? "None")
+                        .appFont(15, weight: templateName != nil ? .medium : .regular)
+                        .foregroundStyle(templateName != nil ? AppStyle.Colors.brand : AppStyle.Colors.textTertiary)
+                }
 
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 13, weight: .semibold))
+                    .appFont(13, weight: .semibold)
                     .foregroundStyle(AppStyle.Colors.textTertiary)
             }
+            .frame(minHeight: 44)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

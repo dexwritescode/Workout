@@ -7,7 +7,6 @@ It runs locally only and is skipped in `make test` and CI.
 Passes:
 1. **test1_FullJourney** covers every control below.
 2. **test2_LargestText** revisits every screen at the largest accessibility text size.
-3. **test3_AccentColours** revisits every screen in the Carbon and Pulse accent colours.
 
 Each screenshot also runs Apple's accessibility audit. The audit checks contrast, clipped
 text, tap-target size, Dynamic Type support, missing labels and element traits.
@@ -22,7 +21,7 @@ When you add a screen or control, add a row here and a step in the journey.
 | Workout tab (plan) | exercise row (opens editor), swipe Delete, Start Workout | Staging, Workout |
 | Workout tab | Replace plan alert: Cancel / Load | Staging, helpers |
 | Load Template sheet | Manage Templates, template row, Cancel | Templates |
-| Manage Templates | + Add Template, row (edit), swipe Delete, delete alert Cancel, Cancel | Templates |
+| Manage Templates | + Add Template, row (edit), swipe Delete, delete alert Cancel, Back | Templates |
 | Template editor | name, description, Add Exercise, exercise row, swipe Delete, Save (disabled/enabled), Cancel | Templates |
 | Exercise picker | search, no-results, select, Cancel | Templates, Staging, Workout |
 | Template exercise editor | weight field, Add Set, swipe Delete set, rest field, Done, Cancel | Templates, Staging |
@@ -33,7 +32,7 @@ When you add a screen or control, add a row here and a step in the journey.
 | Active workout | Minimize, Cancel (x), exercise row, swipe Delete, Add Exercise, Finish | Workout, Cancel & discard |
 | Mini bar | tap to expand, shown on other tabs | Workout |
 | Cancel dialog | Keep Going, Cancel Workout | Workout, Cancel & discard |
-| Exercise tracking | info, plate calculator (enabled/disabled), Log Set (enabled/disabled), current weight/reps cells, completed row edit, Update Set, Cancel edit, Add Set, swipe Delete extra set, Done | Workout |
+| Exercise tracking | info, plate calculator (enabled/disabled), Log Set (enabled/disabled), current weight/reps cells, completed row edit (saves as typed), tap outside closes keyboard, Add Set, swipe Delete extra set, Done | Workout |
 | Rest timer | +10s, −10s, Skip, runs out by itself | Workout |
 | Plate calculator | Done, both units | Workout, Other unit |
 | Summary | Add a note, note Done, Save Workout, Discard, Keep, Discard Workout | Workout, Cancel & discard |
@@ -45,7 +44,7 @@ When you add a screen or control, add a row here and a step in the journey.
 | Exercise library | search, no results, filter menu, Muscle Group, Difficulty, Clear Filters, row | Exercises |
 | Exercise detail | + Add to Template, history button, scroll | Exercises, Workout |
 | Exercise history | with data, empty | Exercises |
-| Settings | accent swatches, Weight Unit menu, Plate Setup, default rest, Workout Reminders, Export & Import | Settings |
+| Settings | Weight Unit menu, Plate Setup, default rest, Workout Reminders, Export & Import | Settings |
 | Plate Setup | stepper +/−, plate toggle | Settings |
 | Notifications | Daily Reminder toggle, permission alert, Reminder Time | Settings |
 | Data Management | Export (share sheet), Import (file picker) | Settings |

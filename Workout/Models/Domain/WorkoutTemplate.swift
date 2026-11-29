@@ -145,6 +145,12 @@ final class WorkoutTemplate {
         }
     }
 
+    /// The `order` for an exercise appended at the end. Orders can have gaps after deletes, so
+    /// this is one past the highest, not the count (which could repeat an existing order).
+    var nextExerciseOrder: Int {
+        (exercises.map(\.order).max() ?? -1) + 1
+    }
+
     /// Empties the draft back to a blank plan with no source or schedule tracking.
     func clearDraft(context: ModelContext) {
         clearExercises(context: context)
@@ -286,6 +292,24 @@ final class WorkoutSession {
     var date: Date {
         startTime
     }
+
+    // The one definition of what a workout logged. The summary, History and Progress all
+    // count from these so they can never disagree.
+
+    /// Exercises with at least one completed set, in workout order.
+    var loggedExercises: [CompletedExercise] {
+        completedExercises.sorted { $0.order < $1.order }.filter { !$0.loggedSets.isEmpty }
+    }
+
+    /// Every completed set in the workout.
+    var loggedSets: [ExerciseSet] {
+        completedExercises.flatMap(\.loggedSets)
+    }
+
+    /// Total weight × reps in `unit`, each set converted from the unit it was logged in.
+    func volume(in unit: WeightUnit) -> Double {
+        unit.volume(of: loggedSets)
+    }
 }
 
 // MARK: - CompletedExercise
@@ -306,6 +330,17 @@ final class CompletedExercise {
         self.id = id
         self.order = order
         self.sets = []
+    }
+
+    /// Completed sets, in set order.
+    var loggedSets: [ExerciseSet] {
+        sets.filter(\.isCompleted).sorted { $0.setNumber < $1.setNumber }
+    }
+
+    /// Numbers the logged sets 1…N in order. Mid-workout, sets can be logged out of order and
+    /// leave gaps (sets 1 and 3 with 2 never logged); a finished workout has none.
+    func renumberLoggedSets() {
+        for (i, set) in loggedSets.enumerated() { set.setNumber = i + 1 }
     }
 }
 
@@ -343,6 +378,12 @@ final class ExerciseSet {
 
     var storedWeightUnit: WeightUnit {
         WeightUnit(rawValue: weightUnit) ?? .kg
+    }
+
+    /// This set's weight converted to `unit`. Read weights through this, never the raw
+    /// `weight`, whenever the result is shown or saved in the user's current unit.
+    func weight(in unit: WeightUnit) -> Double {
+        storedWeightUnit.convert(weight, to: unit)
     }
 }
 

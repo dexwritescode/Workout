@@ -60,7 +60,7 @@ struct ExerciseHistoryView: View {
                 Text("Estimated 1RM")
                     .sectionHeader()
                 Text("Epley formula · best set per session")
-                    .font(.system(size: 11))
+                    .appFont(11)
                     .foregroundStyle(AppStyle.Colors.textTertiary)
             }
             .padding(.leading, 4)
@@ -85,7 +85,7 @@ struct ExerciseHistoryView: View {
                     .annotation(position: .top) {
                         if session.bestOneRM == prOneRM && prOneRM > 0 {
                             Text("PR")
-                                .font(.system(size: 9, weight: .bold))
+                                .appFont(9, weight: .bold)
                                 .foregroundStyle(AppStyle.Colors.success)
                                 .padding(.horizontal, 5)
                                 .padding(.vertical, 2)
@@ -108,7 +108,7 @@ struct ExerciseHistoryView: View {
                     AxisValueLabel {
                         if let v = value.as(Double.self) {
                             Text("\(Int(v)) \(userUnit.abbreviation)")
-                                .font(.system(size: 10))
+                                .appFont(10)
                                 .foregroundStyle(AppStyle.Colors.textTertiary)
                         }
                     }
@@ -154,12 +154,12 @@ struct ExerciseHistoryView: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Text(session.date.formatted(date: .abbreviated, time: .omitted))
-                    .font(.system(size: 13, weight: .semibold))
+                    .appFont(13, weight: .semibold)
                     .foregroundStyle(AppStyle.Colors.text)
                 Spacer()
                 if session.bestOneRM == prOneRM && prOneRM > 0 {
                     Text("PR")
-                        .font(.system(size: 10, weight: .bold))
+                        .appFont(10, weight: .bold)
                         .foregroundStyle(AppStyle.Colors.success)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
@@ -167,17 +167,15 @@ struct ExerciseHistoryView: View {
                         .clipShape(RoundedRectangle(cornerRadius: 5))
                 }
                 Text("≈\(Int(session.bestOneRM)) \(userUnit.abbreviation) 1RM")
-                    .font(.system(size: 12))
+                    .appFont(12)
                     .foregroundStyle(AppStyle.Colors.textTertiary)
             }
 
             HStack(spacing: 8) {
                 ForEach(Array(session.sets.enumerated()), id: \.offset) { _, set in
-                    let w = set.weight.truncatingRemainder(dividingBy: 1) == 0
-                        ? String(format: "%.0f", set.weight)
-                        : String(format: "%.1f", set.weight)
+                    let w = WeightUnit.number(set.weight)
                     Text("\(w)×\(set.reps)")
-                        .font(AppStyle.Typography.mono(12, weight: .medium))
+                        .appFont(12, weight: .medium, design: .monospaced)
                         .foregroundStyle(AppStyle.Colors.textSecondary)
                 }
             }
@@ -191,13 +189,13 @@ struct ExerciseHistoryView: View {
     private var emptyState: some View {
         VStack(spacing: 12) {
             Image(systemName: "chart.line.uptrend.xyaxis")
-                .font(.system(size: 40))
+                .appFont(40)
                 .foregroundStyle(AppStyle.Colors.textTertiary)
             Text("No History Yet")
-                .font(.system(size: 16, weight: .semibold))
+                .appFont(16, weight: .semibold)
                 .foregroundStyle(AppStyle.Colors.text)
             Text("Complete a workout with \(exercise.name) to start tracking progress.")
-                .font(.system(size: 14))
+                .appFont(14)
                 .foregroundStyle(AppStyle.Colors.textSecondary)
                 .multilineTextAlignment(.center)
         }
@@ -220,10 +218,8 @@ struct ExerciseHistoryView: View {
 
             sessions = matching.compactMap { ce -> SessionRecord? in
                 guard let date = ce.session?.startTime else { return nil }
-                let sets = ce.sets
-                    .filter(\.isCompleted)
-                    .sorted { $0.setNumber < $1.setNumber }
-                    .map { SetRecord(weight: $0.storedWeightUnit.convert($0.weight, to: userUnit), reps: $0.reps) }
+                let sets = ce.loggedSets
+                    .map { SetRecord(weight: $0.weight(in: userUnit), reps: $0.reps) }
                 guard !sets.isEmpty else { return nil }
                 return SessionRecord(date: date, sets: sets)
             }

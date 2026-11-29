@@ -42,6 +42,9 @@ struct ExportService {
         let reps: Int
         let rpe: Int?
         let completedAt: Date?
+        /// The unit `weight` was logged in. Optional so exports made before it existed still
+        /// import (as kg, the app's only unit back then).
+        var weightUnit: String? = nil
     }
     
     struct SettingsExport: Codable {
@@ -62,22 +65,20 @@ struct ExportService {
         let sessions = (try? modelContext.fetch(sessionDescriptor)) ?? []
         
         let sessionExports = sessions.map { session in
-            let exercises = session.completedExercises
-                .sorted { $0.order < $1.order }
+            let exercises = session.loggedExercises
                 .map { ce in
                     ExerciseExport(
                         name: ce.exercise?.name ?? "Unknown",
                         order: ce.order,
-                        sets: ce.sets
-                            .filter(\.isCompleted)
-                            .sorted { $0.setNumber < $1.setNumber }
+                        sets: ce.loggedSets
                             .map { set in
                                 SetExport(
                                     setNumber: set.setNumber,
                                     weight: set.weight,
                                     reps: set.reps,
                                     rpe: set.rpe,
-                                    completedAt: set.completedAt
+                                    completedAt: set.completedAt,
+                                    weightUnit: set.storedWeightUnit.rawValue
                                 )
                             }
                     )

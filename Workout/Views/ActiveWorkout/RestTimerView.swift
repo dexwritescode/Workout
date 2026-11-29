@@ -35,21 +35,20 @@ struct RestTimerView: View {
     }
 
     var body: some View {
-        HStack {
+        AdaptiveStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Rest")
-                    .font(.system(size: 11, weight: .semibold))
+                    .appFont(11, weight: .semibold)
                     .foregroundStyle(AppStyle.Colors.textSecondary)
                     .textCase(.uppercase)
                     .tracking(0.7)
 
                 Text(formatTime(remainingSeconds))
-                    .font(AppStyle.Typography.mono(28, weight: .bold))
+                    .appFont(28, weight: .bold, design: .monospaced)
                     .foregroundStyle(AppStyle.Colors.brand)
                     .contentTransition(.numericText())
             }
-
-            Spacer()
+            .frame(maxWidth: .infinity, alignment: .leading)
 
             HStack(spacing: 8) {
                 Button {
@@ -58,7 +57,8 @@ struct RestTimerView: View {
                     NotificationManager.shared.scheduleRestTimer(endDate: endDate)
                 } label: {
                     Text("−10s")
-                        .font(.system(size: 13, weight: .semibold))
+                        .appFont(13, weight: .semibold)
+                        .fixedSize()
                         .foregroundStyle(AppStyle.Colors.textSecondary)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 8)
@@ -72,7 +72,8 @@ struct RestTimerView: View {
                     NotificationManager.shared.scheduleRestTimer(endDate: endDate)
                 } label: {
                     Text("+10s")
-                        .font(.system(size: 13, weight: .semibold))
+                        .appFont(13, weight: .semibold)
+                        .fixedSize()
                         .foregroundStyle(AppStyle.Colors.textSecondary)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 8)
@@ -85,7 +86,8 @@ struct RestTimerView: View {
                     onSkip()
                 } label: {
                     Text("Skip")
-                        .font(.system(size: 13, weight: .semibold))
+                        .appFont(13, weight: .semibold)
+                        .fixedSize()
                         .foregroundStyle(AppStyle.Colors.textSecondary)
                         .padding(.horizontal, 14)
                         .padding(.vertical, 8)
@@ -94,6 +96,7 @@ struct RestTimerView: View {
                 }
             }
         }
+        .lineLimit(1)
         .padding(.horizontal, 18)
         .padding(.vertical, 14)
         .background(AppStyle.Colors.brand.opacity(0.08))

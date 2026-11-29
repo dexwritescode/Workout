@@ -30,12 +30,12 @@ struct WorkoutProgressView: View {
                 // Header
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Analytics")
-                        .font(.system(size: 13, weight: .medium))
+                        .appFont(13, weight: .medium)
                         .foregroundStyle(AppStyle.Colors.textTertiary)
                         .textCase(.uppercase)
                         .tracking(0.6)
                     Text("Progress")
-                        .font(.system(size: 26, weight: .heavy))
+                        .appFont(26, weight: .heavy)
                         .foregroundStyle(AppStyle.Colors.text)
                 }
                 .padding(.bottom, 20)
@@ -91,13 +91,13 @@ struct WorkoutProgressView: View {
     private var emptyState: some View {
         VStack(spacing: 12) {
             Image(systemName: "chart.bar")
-                .font(.system(size: 40))
+                .appFont(40)
                 .foregroundStyle(AppStyle.Colors.textTertiary)
             Text("No Data Yet")
-                .font(.system(size: 16, weight: .semibold))
+                .appFont(16, weight: .semibold)
                 .foregroundStyle(AppStyle.Colors.text)
             Text("Complete some workouts to see your progress.")
-                .font(.system(size: 14))
+                .appFont(14)
                 .foregroundStyle(AppStyle.Colors.textSecondary)
         }
         .frame(maxWidth: .infinity)
@@ -112,38 +112,18 @@ struct WorkoutProgressView: View {
                 .sectionHeader()
                 .padding(.leading, 4)
 
-            HStack(spacing: 8) {
-                statCard(value: "\(sessions.count)", label: "Workouts")
-                statCard(value: formatVolume(totalVolume), label: "Volume")
+            AdaptiveStack(spacing: 8) {
+                StatTile(value: "\(sessions.count)", label: "Workouts")
+                StatTile(value: userUnit.formattedVolume(totalVolume), label: "Volume")
             }
 
-            HStack(spacing: 8) {
-                statCard(value: "\(totalSets)", label: "Total Sets")
+            AdaptiveStack(spacing: 8) {
+                StatTile(value: "\(totalSets)", label: "Total Sets")
                 if let streak = currentStreak, streak > 0 {
-                    statCard(value: "\(streak)w", label: "Streak")
+                    StatTile(value: "\(streak)w", label: "Streak")
                 }
             }
         }
-    }
-
-    private func statCard(value: String, label: String) -> some View {
-        VStack(spacing: 2) {
-            Text(value)
-                .font(.system(size: 17, weight: .heavy))
-                .foregroundStyle(AppStyle.Colors.brand)
-                .contentTransition(.numericText())
-            Text(label)
-                .font(.system(size: 10, weight: .medium))
-                .foregroundStyle(AppStyle.Colors.textTertiary)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 12)
-        .background(AppStyle.Colors.surface1)
-        .clipShape(RoundedRectangle(cornerRadius: AppStyle.Radius.medium))
-        .overlay(
-            RoundedRectangle(cornerRadius: AppStyle.Radius.medium)
-                .stroke(AppStyle.Colors.border, lineWidth: 1)
-        )
     }
 
     // MARK: - Volume Chart
@@ -157,7 +137,7 @@ struct WorkoutProgressView: View {
             Chart(weeklyVolume, id: \.weekStart) { entry in
                 BarMark(
                     x: .value("Week", entry.weekStart, unit: .weekOfYear),
-                    y: .value("Volume (kg)", entry.volume)
+                    y: .value("Volume (\(userUnit.abbreviation))", entry.volume)
                 )
                 .foregroundStyle(AppStyle.Colors.brand.gradient)
                 .cornerRadius(4)
@@ -249,7 +229,7 @@ struct WorkoutProgressView: View {
             VStack(spacing: 0) {
                 if records.isEmpty {
                     Text("No records yet.")
-                        .font(.system(size: 15))
+                        .appFont(15)
                         .foregroundStyle(AppStyle.Colors.textTertiary)
                         .padding(16)
                 } else {
@@ -260,15 +240,15 @@ struct WorkoutProgressView: View {
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(record.exerciseName)
-                                    .font(.system(size: 15, weight: .semibold))
+                                    .appFont(15, weight: .semibold)
                                     .foregroundStyle(AppStyle.Colors.text)
                                 Text(record.date.formatted(date: .abbreviated, time: .omitted))
-                                    .font(.system(size: 11))
+                                    .appFont(11)
                                     .foregroundStyle(AppStyle.Colors.textTertiary)
                             }
                             Spacer()
-                            Text(String(format: "%.1f kg × %d", record.weight, record.reps))
-                                .font(.system(size: 14, weight: .medium))
+                            Text("\(userUnit.formatted(record.weight)) × \(record.reps)")
+                                .appFont(14, weight: .medium)
                                 .foregroundStyle(AppStyle.Colors.brand)
                         }
                         .padding(.horizontal, 16)
@@ -303,10 +283,10 @@ struct WorkoutProgressView: View {
                 } label: {
                     HStack(spacing: 4) {
                         Text(selectedOneRMExercise?.name ?? "Select Exercise")
-                            .font(.system(size: 12, weight: .medium))
+                            .appFont(12, weight: .medium)
                             .lineLimit(1)
                         Image(systemName: "chevron.down")
-                            .font(.system(size: 10))
+                            .appFont(10)
                     }
                     .foregroundStyle(AppStyle.Colors.textSecondary)
                     .padding(.horizontal, 8)
@@ -321,7 +301,7 @@ struct WorkoutProgressView: View {
                 let data = oneRMData(for: exercise)
                 if data.isEmpty {
                     Text("No logged sets for \(exercise.name) yet.")
-                        .font(.system(size: 14))
+                        .appFont(14)
                         .foregroundStyle(AppStyle.Colors.textTertiary)
                         .frame(maxWidth: .infinity)
                         .padding(16)
@@ -348,7 +328,7 @@ struct WorkoutProgressView: View {
                             .annotation(position: .top) {
                                 if entry.oneRM == pr {
                                     Text("PR")
-                                        .font(.system(size: 9, weight: .bold))
+                                        .appFont(9, weight: .bold)
                                         .foregroundStyle(AppStyle.Colors.success)
                                         .padding(.horizontal, 5).padding(.vertical, 2)
                                         .background(AppStyle.Colors.success.opacity(0.12))
@@ -370,7 +350,7 @@ struct WorkoutProgressView: View {
                             AxisValueLabel {
                                 if let v = value.as(Double.self) {
                                     Text("\(Int(v)) \(userUnit.abbreviation)")
-                                        .font(.system(size: 10))
+                                        .appFont(10)
                                         .foregroundStyle(AppStyle.Colors.textTertiary)
                                 }
                             }
@@ -390,10 +370,10 @@ struct WorkoutProgressView: View {
                 } label: {
                     HStack(spacing: 10) {
                         Image(systemName: "chart.line.uptrend.xyaxis")
-                            .font(.system(size: 20))
+                            .appFont(20)
                             .foregroundStyle(AppStyle.Colors.textTertiary)
                         Text("Pick an exercise to see your strength trend")
-                            .font(.system(size: 14))
+                            .appFont(14)
                             .foregroundStyle(AppStyle.Colors.textTertiary)
                             .multilineTextAlignment(.leading)
                     }
@@ -419,10 +399,10 @@ struct WorkoutProgressView: View {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(exercise.name)
-                                .font(.system(size: 15, weight: .medium))
+                                .appFont(15, weight: .medium)
                                 .foregroundStyle(AppStyle.Colors.text)
                             Text(exercise.primaryMusclesDisplayString)
-                                .font(.system(size: 12))
+                                .appFont(12)
                                 .foregroundStyle(AppStyle.Colors.textTertiary)
                         }
                         Spacer()
@@ -457,38 +437,42 @@ struct WorkoutProgressView: View {
                 let grid = heatmapGrid
                 let dayLabels = ["M", "T", "W", "T", "F", "S", "S"]
 
-                HStack(alignment: .top, spacing: 4) {
-                    // Day-of-week labels
-                    VStack(alignment: .trailing, spacing: 3) {
-                        ForEach(dayLabels, id: \.self) { label in
-                            Text(label)
-                                .font(.system(size: 9))
-                                .foregroundStyle(AppStyle.Colors.textTertiary)
-                                .frame(width: 10, height: 14)
+                // Cells share the card's width (square, 3 pt apart) instead of a fixed 14 pt,
+                // so the grid fills the card on every phone and text size.
+                HStack(alignment: .top, spacing: 6) {
+                    // Day-of-week labels, one per cell row
+                    Grid(verticalSpacing: 3) {
+                        ForEach(Array(dayLabels.enumerated()), id: \.offset) { _, label in
+                            GridRow {
+                                Text(label)
+                                    .appFont(9)
+                                    .foregroundStyle(AppStyle.Colors.textTertiary)
+                                    .frame(maxHeight: .infinity)
+                            }
                         }
                     }
+                    .fixedSize(horizontal: true, vertical: false)
 
-                    // Week columns
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(alignment: .top, spacing: 3) {
-                            ForEach(Array(grid.enumerated()), id: \.offset) { _, week in
-                                VStack(spacing: 3) {
-                                    ForEach(0..<7, id: \.self) { dayIndex in
-                                        let count = week[dayIndex]
-                                        RoundedRectangle(cornerRadius: 3)
-                                            .fill(heatmapColor(count: count))
-                                            .frame(width: 14, height: 14)
-                                    }
+                    Grid(horizontalSpacing: 3, verticalSpacing: 3) {
+                        ForEach(0..<7, id: \.self) { dayIndex in
+                            GridRow {
+                                ForEach(Array(grid.enumerated()), id: \.offset) { _, week in
+                                    RoundedRectangle(cornerRadius: 3)
+                                        .fill(heatmapColor(count: week[dayIndex]))
+                                        .aspectRatio(1, contentMode: .fit)
                                 }
                             }
                         }
                     }
+                    .frame(maxWidth: .infinity)
                 }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Workouts per day over the last 12 weeks")
 
                 // Legend
                 HStack(spacing: 6) {
                     Text("Less")
-                        .font(.system(size: 10))
+                        .appFont(10)
                         .foregroundStyle(AppStyle.Colors.textTertiary)
                     ForEach([0, 1, 2, 3], id: \.self) { level in
                         RoundedRectangle(cornerRadius: 3)
@@ -496,10 +480,10 @@ struct WorkoutProgressView: View {
                             .frame(width: 14, height: 14)
                     }
                     Text("More")
-                        .font(.system(size: 10))
+                        .appFont(10)
                         .foregroundStyle(AppStyle.Colors.textTertiary)
                 }
-                .padding(.leading, 14)
+                .frame(maxWidth: .infinity, alignment: .trailing)
             }
             .padding(16)
             .background(AppStyle.Colors.surface1)
@@ -536,9 +520,9 @@ struct WorkoutProgressView: View {
                 } label: {
                     HStack(spacing: 4) {
                         Text(muscleVolumePeriod.label)
-                            .font(.system(size: 12, weight: .medium))
+                            .appFont(12, weight: .medium)
                         Image(systemName: "chevron.down")
-                            .font(.system(size: 10))
+                            .appFont(10)
                     }
                     .foregroundStyle(AppStyle.Colors.textSecondary)
                     .padding(.horizontal, 8)
@@ -551,7 +535,7 @@ struct WorkoutProgressView: View {
             let data = muscleVolumeData
             if data.isEmpty {
                 Text("No data for this period.")
-                    .font(.system(size: 14))
+                    .appFont(14)
                     .foregroundStyle(AppStyle.Colors.textTertiary)
                     .frame(maxWidth: .infinity)
                     .padding(16)
@@ -562,37 +546,34 @@ struct WorkoutProgressView: View {
                             .stroke(AppStyle.Colors.border, lineWidth: 1)
                     )
             } else {
-                Chart(data, id: \.muscle) { entry in
-                    BarMark(
-                        x: .value("Volume", entry.volume),
-                        y: .value("Muscle", entry.muscle.rawValue)
-                    )
-                    .foregroundStyle(
-                        entry.muscle.category == .upperBody
-                            ? AppStyle.Colors.brand.gradient
-                            : AppStyle.Colors.success.gradient
-                    )
-                    .cornerRadius(4)
-                }
-                .chartXAxis {
-                    AxisMarks { value in
-                        AxisGridLine().foregroundStyle(AppStyle.Colors.border)
-                        AxisValueLabel {
-                            if let v = value.as(Double.self) {
-                                Text(formatVolume(v))
-                                    .font(.system(size: 10))
-                                    .foregroundStyle(AppStyle.Colors.textTertiary)
+                // Plain rows rather than a Swift Charts bar chart: the chart's category axis
+                // overlapped labels and didn't scale with Dynamic Type.
+                let maxVolume = data.map(\.volume).max() ?? 1
+                VStack(alignment: .leading, spacing: 12) {
+                    ForEach(data, id: \.muscle) { entry in
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack(alignment: .firstTextBaseline) {
+                                Text(entry.muscle.rawValue)
+                                    .appFont(13, weight: .medium)
+                                    .foregroundStyle(AppStyle.Colors.text)
+                                Spacer(minLength: 8)
+                                Text(userUnit.formattedVolume(entry.volume))
+                                    .appFont(12)
+                                    .monospacedDigit()
+                                    .foregroundStyle(AppStyle.Colors.textSecondary)
                             }
+                            GeometryReader { geo in
+                                Capsule()
+                                    .fill(entry.muscle.category == .upperBody
+                                          ? AppStyle.Colors.brand.gradient
+                                          : AppStyle.Colors.success.gradient)
+                                    .frame(width: max(4, geo.size.width * entry.volume / max(maxVolume, 1)))
+                            }
+                            .frame(height: 6)
                         }
+                        .accessibilityElement(children: .combine)
                     }
                 }
-                .chartYAxis {
-                    AxisMarks { _ in
-                        AxisValueLabel()
-                            .foregroundStyle(AppStyle.Colors.textTertiary)
-                    }
-                }
-                .frame(height: CGFloat(data.count) * 30 + 24)
                 .padding(16)
                 .background(AppStyle.Colors.surface1)
                 .clipShape(RoundedRectangle(cornerRadius: AppStyle.Radius.card))
@@ -609,12 +590,11 @@ struct WorkoutProgressView: View {
     // MARK: - Computed Data
 
     private var totalVolume: Double {
-        sessions.flatMap { $0.completedExercises.flatMap { $0.sets.filter(\.isCompleted) } }
-            .reduce(0.0) { $0 + $1.weight * Double($1.reps) }
+        sessions.reduce(0.0) { $0 + $1.volume(in: userUnit) }
     }
 
     private var totalSets: Int {
-        sessions.flatMap { $0.completedExercises.flatMap { $0.sets.filter(\.isCompleted) } }.count
+        sessions.reduce(0) { $0 + $1.loggedSets.count }
     }
 
     struct WeeklyEntry {
@@ -633,8 +613,7 @@ struct WorkoutProgressView: View {
         }
 
         return grouped.map { weekStart, weekSessions in
-            let vol = weekSessions.flatMap { $0.completedExercises.flatMap { $0.sets.filter(\.isCompleted) } }
-                .reduce(0.0) { $0 + $1.weight * Double($1.reps) }
+            let vol = weekSessions.reduce(0.0) { $0 + $1.volume(in: userUnit) }
             return WeeklyEntry(weekStart: weekStart, volume: vol, count: weekSessions.count)
         }
         .sorted { $0.weekStart < $1.weekStart }
@@ -679,13 +658,14 @@ struct WorkoutProgressView: View {
         var best: [String: (weight: Double, reps: Int, date: Date)] = [:]
 
         for session in sessions {
-            for ce in session.completedExercises {
+            for ce in session.loggedExercises {
                 guard let name = ce.exercise?.name else { continue }
-                for set in ce.sets where set.isCompleted {
+                for set in ce.loggedSets {
+                    let weight = set.weight(in: userUnit)
                     let current = best[name]
-                    if current == nil || set.weight > current!.weight ||
-                       (set.weight == current!.weight && set.reps > current!.reps) {
-                        best[name] = (set.weight, set.reps, session.startTime)
+                    if current == nil || weight > current!.weight ||
+                       (weight == current!.weight && set.reps > current!.reps) {
+                        best[name] = (weight, set.reps, session.startTime)
                     }
                 }
             }
@@ -696,15 +676,6 @@ struct WorkoutProgressView: View {
     }
 
     // MARK: - Helpers
-
-    private func formatVolume(_ volume: Double) -> String {
-        if volume >= 1_000_000 {
-            return String(format: "%.1fM", volume / 1_000_000)
-        } else if volume >= 1000 {
-            return String(format: "%.1fk", volume / 1000)
-        }
-        return String(format: "%.0f", volume)
-    }
 
     struct MuscleVolumeEntry {
         let muscle: MuscleGroup
@@ -718,8 +689,7 @@ struct WorkoutProgressView: View {
         for session in sessions where session.startTime >= cutoff {
             for ce in session.completedExercises {
                 guard let exercise = ce.exercise else { continue }
-                let volume = ce.sets.filter(\.isCompleted)
-                    .reduce(0.0) { $0 + $1.weight * Double($1.reps) }
+                let volume = userUnit.volume(of: ce.sets)
                 guard volume > 0 else { continue }
                 for muscle in exercise.primaryMuscleGroups {
                     muscleVolume[muscle, default: 0] += volume
@@ -746,8 +716,8 @@ struct WorkoutProgressView: View {
     private func oneRMData(for exercise: Exercise) -> [OneRMEntry] {
         sessions.compactMap { session -> OneRMEntry? in
             guard let ce = session.completedExercises.first(where: { $0.exercise?.id == exercise.id }) else { return nil }
-            let best = ce.sets.filter(\.isCompleted)
-                .map { $0.weight * (1.0 + Double($0.reps) / 30.0) }
+            let best = ce.loggedSets
+                .map { $0.weight(in: userUnit) * (1.0 + Double($0.reps) / 30.0) }
                 .max() ?? 0
             guard best > 0 else { return nil }
             return OneRMEntry(date: session.startTime, oneRM: best)
@@ -759,10 +729,8 @@ struct WorkoutProgressView: View {
         var seen = Set<UUID>()
         var result: [Exercise] = []
         for session in sessions.reversed() {
-            for ce in session.completedExercises {
-                guard let ex = ce.exercise,
-                      !seen.contains(ex.id),
-                      ce.sets.contains(where: \.isCompleted) else { continue }
+            for ce in session.loggedExercises {
+                guard let ex = ce.exercise, !seen.contains(ex.id) else { continue }
                 seen.insert(ex.id)
                 result.append(ex)
             }

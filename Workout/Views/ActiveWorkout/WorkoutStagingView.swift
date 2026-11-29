@@ -15,6 +15,11 @@ struct WorkoutStagingView: View {
     @Environment(ActiveWorkoutCoordinator.self) private var coordinator
 
     @Query private var dayAssignments: [DayTemplateAssignment]
+    @Query(
+        filter: #Predicate<WorkoutSession> { $0.isCompleted },
+        sort: \WorkoutSession.startTime,
+        order: .reverse
+    ) private var completedSessions: [WorkoutSession]
 
     @State private var draft: WorkoutTemplate?
     @State private var isDirty = false
@@ -26,6 +31,18 @@ struct WorkoutStagingView: View {
     private var todaysAssignment: DayTemplateAssignment? {
         let today = Weekday.today.rawValue
         return dayAssignments.first { $0.weekday == today }
+    }
+
+    /// Today's scheduled workout, once it has been saved today with at least one logged set.
+    /// After that the template isn't loaded again and the blank plan says it's done. Any other
+    /// workout today (freeform, another template, nothing logged) leaves the schedule alone.
+    private var todaysCompletedSession: WorkoutSession? {
+        guard let scheduledID = todaysAssignment?.template?.id else { return nil }
+        return completedSessions.first {
+            Calendar.current.isDateInToday($0.startTime)
+                && $0.template?.id == scheduledID
+                && !$0.loggedSets.isEmpty
+        }
     }
 
     private var sortedExercises: [TemplateExercise] {
@@ -56,7 +73,7 @@ struct WorkoutStagingView: View {
                 } label: {
                     HStack(spacing: 10) {
                         Image(systemName: "play.fill")
-                            .font(.system(size: 15))
+                            .appFont(15)
                         Text("Start Workout")
                     }
                 }
@@ -144,15 +161,34 @@ struct WorkoutStagingView: View {
 
     private var emptyState: some View {
         VStack(spacing: 16) {
-            Image(systemName: "calendar")
-                .font(.system(size: AppStyle.IconSize.hero))
-                .foregroundStyle(AppStyle.Colors.textTertiary)
+            if let done = todaysCompletedSession {
+                Image(systemName: "checkmark.circle")
+                    .appFont(AppStyle.IconSize.hero)
+                    .foregroundStyle(AppStyle.Colors.success)
 
-            Text("No template scheduled for today.")
-                .font(.system(size: 15))
-                .foregroundStyle(AppStyle.Colors.textSecondary)
+                VStack(spacing: 4) {
+                    Text("\(done.displayName) done today")
+                        .appFont(17, weight: .semibold)
+                        .foregroundStyle(AppStyle.Colors.text)
+                    Text("Load another template or add exercises to keep going.")
+                        .appFont(15)
+                        .foregroundStyle(AppStyle.Colors.textSecondary)
+                }
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("doneTodayMessage")
+            } else {
+                Image(systemName: "calendar")
+                    .appFont(AppStyle.IconSize.hero)
+                    .foregroundStyle(AppStyle.Colors.textTertiary)
+
+                Text("No template scheduled for today.")
+                    .appFont(15)
+                    .foregroundStyle(AppStyle.Colors.textSecondary)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity)
+            }
 
             Button {
                 showTemplateEntry = true
@@ -224,20 +260,21 @@ struct WorkoutStagingView: View {
     private var headerCard: some View {
         VStack(spacing: 6) {
             Text(draft?.name ?? "Workout")
-                .font(.system(size: 22, weight: .heavy))
+                .appFont(22, weight: .heavy)
                 .foregroundStyle(AppStyle.Colors.text)
 
-            HStack(spacing: 16) {
-                Label("\(sortedExercises.count) exercises", systemImage: "square.grid.2x2")
+            AdaptiveStack(horizontalAlignment: .center, spacing: 16) {
+                Label("^[\(sortedExercises.count) exercise](inflect: true)", systemImage: "square.grid.2x2")
                 Label("~\(estimatedMinutes) min", systemImage: "clock")
             }
-            .font(.system(size: 14))
+            .labelStyle(.compact)
+            .appFont(14)
             .foregroundStyle(AppStyle.Colors.textSecondary)
 
-            HStack(spacing: 6) {
+            FlowLayout(spacing: 6) {
                 ForEach(targetMuscles) { muscle in
                     Text(muscle.rawValue)
-                        .font(.system(size: 11, weight: .semibold))
+                        .appFont(11, weight: .semibold)
                         .foregroundStyle(AppStyle.Colors.brand)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 3)
@@ -268,20 +305,21 @@ struct WorkoutStagingView: View {
                     cornerRadius: 8
                 )
                 .frame(width: 44, height: 44)
+                .hiddenAtAccessibilitySizes()
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(te.exercise?.name ?? "Unknown")
-                        .font(.system(size: 15, weight: .semibold))
+                        .appFont(15, weight: .semibold)
                         .foregroundStyle(AppStyle.Colors.text)
-                    Text("\(te.targetSets) sets × \(te.targetReps) reps · \(te.exercise?.primaryMusclesDisplayString ?? "")")
-                        .font(.system(size: 13))
+                    Text("^[\(te.targetSets) set](inflect: true) × \(te.targetReps) reps · \(te.exercise?.primaryMusclesDisplayString ?? "")")
+                        .appFont(13)
                         .foregroundStyle(AppStyle.Colors.textTertiary)
                 }
 
                 Spacer()
 
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 12, weight: .semibold))
+                    .appFont(12, weight: .semibold)
                     .foregroundStyle(AppStyle.Colors.textTertiary)
             }
             .padding(.horizontal, 14)
@@ -307,8 +345,9 @@ struct WorkoutStagingView: View {
         guard draft.autoLoadedForWeekday != today else { return }
 
         if let assigned = todaysAssignment?.template {
-            // A stale prior-day auto-load, or an empty draft, is safe to replace.
-            if draft.autoLoadedForWeekday != nil || draft.exercises.isEmpty {
+            // A stale prior-day auto-load, or an empty draft, is safe to replace — unless a
+            // workout was already saved today, which leaves the plan blank until tomorrow.
+            if draft.autoLoadedForWeekday != nil || (draft.exercises.isEmpty && todaysCompletedSession == nil) {
                 withAnimation(.easeInOut(duration: 0.3)) {
                     draft.loadExercises(from: assigned, context: modelContext)
                     draft.autoLoadedForWeekday = today
@@ -326,7 +365,7 @@ struct WorkoutStagingView: View {
 
     private func addExercise(_ exercise: Exercise) {
         guard let draft else { return }
-        let te = TemplateExercise(order: draft.exercises.count, targetSets: 3, targetReps: 10, restSeconds: 0)
+        let te = TemplateExercise(order: draft.nextExerciseOrder, targetSets: 3, targetReps: 10, restSeconds: 0)
         te.exercise = exercise
         te.template = draft
         modelContext.insert(te)

@@ -6,11 +6,19 @@
 //  Exercise detail: hero card, about, instructions with step indicators.
 //
 
+import SwiftData
 import SwiftUI
 
 struct ExerciseDetailView: View {
     let exercise: Exercise
+    /// False when opened from an active workout, where adding to a template is off-task.
+    var showsAddToTemplate: Bool = true
+
+    @Environment(\.modelContext) private var modelContext
     @State private var showContent = false
+    @State private var showTemplatePicker = false
+    @State private var addedToTemplate: String?
+    @State private var hideAddedConfirmation: Task<Void, Never>?
 
     var body: some View {
         ScrollView {
@@ -25,10 +33,30 @@ struct ExerciseDetailView: View {
                 // Instructions
                 instructionsSection
 
-                // Add to template CTA
-                addToTemplateButton
+                if showsAddToTemplate {
+                    addToTemplateButton
+                }
             }
             .padding(16)
+        }
+        .overlay(alignment: .bottom) {
+            if let addedToTemplate {
+                Text("Added to \(addedToTemplate)")
+                    .appFont(14, weight: .semibold)
+                    .foregroundStyle(AppStyle.Colors.text)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .background(AppStyle.Colors.surface2, in: Capsule())
+                    .overlay(Capsule().stroke(AppStyle.Colors.border, lineWidth: 1))
+                    .padding(.bottom, 16)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .accessibilityIdentifier("addedToTemplateConfirmation")
+            }
+        }
+        .sheet(isPresented: $showTemplatePicker) {
+            TemplatePickerView(pickTitle: "Add to Template", onSelect: { template in
+                add(to: template)
+            })
         }
         .background(AppStyle.Colors.background)
         .navigationTitle(exercise.name)
@@ -40,6 +68,7 @@ struct ExerciseDetailView: View {
                 } label: {
                     Image(systemName: "chart.line.uptrend.xyaxis")
                 }
+                .accessibilityLabel("Exercise history")
                 .accessibilityIdentifier("exerciseHistoryButton")
             }
         }
@@ -75,7 +104,7 @@ struct ExerciseDetailView: View {
                         )
                         .overlay(
                             Image(systemName: "dumbbell")
-                                .font(.system(size: 24))
+                                .appFont(24)
                                 .foregroundStyle(AppStyle.Colors.brand)
                         )
                 }
@@ -83,7 +112,7 @@ struct ExerciseDetailView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 6) {
                         Text(exercise.difficulty.rawValue)
-                            .font(.system(size: 10, weight: .semibold))
+                            .appFont(10, weight: .semibold)
                             .foregroundStyle(AppStyle.difficultyColor(exercise.difficulty))
                             .padding(.horizontal, 7)
                             .padding(.vertical, 2)
@@ -91,7 +120,7 @@ struct ExerciseDetailView: View {
                             .clipShape(RoundedRectangle(cornerRadius: 6))
 
                         Text(exercise.primaryMusclesDisplayString)
-                            .font(.system(size: 10, weight: .semibold))
+                            .appFont(10, weight: .semibold)
                             .foregroundStyle(AppStyle.Colors.textSecondary)
                             .padding(.horizontal, 7)
                             .padding(.vertical, 2)
@@ -100,7 +129,7 @@ struct ExerciseDetailView: View {
                     }
 
                     Text(exercise.equipmentDisplayString)
-                        .font(.system(size: 14))
+                        .appFont(14)
                         .foregroundStyle(AppStyle.Colors.textSecondary)
                 }
             }
@@ -123,7 +152,7 @@ struct ExerciseDetailView: View {
                 .sectionHeader()
 
             Text(exercise.exerciseDescription)
-                .font(.system(size: 15))
+                .appFont(15)
                 .foregroundStyle(AppStyle.Colors.text)
                 .lineSpacing(4)
         }
@@ -146,7 +175,7 @@ struct ExerciseDetailView: View {
 
             if exercise.instructions.isEmpty {
                 Text("No instructions available.")
-                    .font(.system(size: 14))
+                    .appFont(14)
                     .foregroundStyle(AppStyle.Colors.textTertiary)
             } else {
                 ForEach(Array(exercise.instructions.enumerated()), id: \.offset) { index, step in
@@ -156,12 +185,12 @@ struct ExerciseDetailView: View {
                             .frame(width: 24, height: 24)
                             .overlay(
                                 Text("\(index + 1)")
-                                    .font(.system(size: 11, weight: .bold))
+                                    .appFont(11, weight: .bold)
                                     .foregroundStyle(AppStyle.Colors.brand)
                             )
 
                         Text(step)
-                            .font(.system(size: 15))
+                            .appFont(15)
                             .foregroundStyle(AppStyle.Colors.text)
                             .lineSpacing(3)
                             .padding(.top, 2)
@@ -184,15 +213,33 @@ struct ExerciseDetailView: View {
 
     // MARK: - Add to Template
 
+    /// Appends this exercise to the end of `template` with the editor's defaults (3 × 10, no
+    /// rest override), then shows a brief confirmation.
+    private func add(to template: WorkoutTemplate) {
+        let te = TemplateExercise(order: template.nextExerciseOrder, targetSets: 3, targetReps: 10, restSeconds: 0)
+        te.exercise = exercise
+        te.template = template
+        modelContext.insert(te)
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+
+        withAnimation(.easeInOut(duration: 0.25)) { addedToTemplate = template.name }
+        // Restart the 2 s timer on every add, so a quick second add gets its full 2 s.
+        hideAddedConfirmation?.cancel()
+        hideAddedConfirmation = Task {
+            try? await Task.sleep(for: .seconds(2))
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeInOut(duration: 0.25)) { addedToTemplate = nil }
+        }
+    }
+
     private var addToTemplateButton: some View {
         Button {
-            // TODO: add to template action
+            showTemplatePicker = true
         } label: {
             Text("+ Add to Template")
-                .font(.system(size: 16, weight: .bold))
+                .appFont(16, weight: .bold)
                 .foregroundStyle(AppStyle.Colors.brand)
-                .frame(maxWidth: .infinity)
-                .frame(height: 50)
+                .frame(maxWidth: .infinity, minHeight: 50)
                 .background(AppStyle.Colors.brand.opacity(0.08))
                 .clipShape(RoundedRectangle(cornerRadius: AppStyle.Radius.card))
                 .overlay(
@@ -200,48 +247,6 @@ struct ExerciseDetailView: View {
                         .stroke(AppStyle.Colors.brand.opacity(0.25), lineWidth: 1)
                 )
         }
-    }
-}
-
-// MARK: - Flow Layout
-
-struct FlowLayout: Layout {
-    var spacing: CGFloat = 6
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let result = layout(proposal: proposal, subviews: subviews)
-        return result.size
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let result = layout(proposal: ProposedViewSize(width: bounds.width, height: bounds.height), subviews: subviews)
-        for (index, position) in result.positions.enumerated() {
-            subviews[index].place(at: CGPoint(x: bounds.minX + position.x, y: bounds.minY + position.y), proposal: .unspecified)
-        }
-    }
-
-    private func layout(proposal: ProposedViewSize, subviews: Subviews) -> (size: CGSize, positions: [CGPoint]) {
-        let maxWidth = proposal.width ?? .infinity
-        var positions: [CGPoint] = []
-        var x: CGFloat = 0
-        var y: CGFloat = 0
-        var rowHeight: CGFloat = 0
-        var maxX: CGFloat = 0
-
-        for subview in subviews {
-            let size = subview.sizeThatFits(.unspecified)
-            if x + size.width > maxWidth && x > 0 {
-                x = 0
-                y += rowHeight + spacing
-                rowHeight = 0
-            }
-            positions.append(CGPoint(x: x, y: y))
-            rowHeight = max(rowHeight, size.height)
-            x += size.width + spacing
-            maxX = max(maxX, x)
-        }
-
-        return (CGSize(width: maxX, height: y + rowHeight), positions)
     }
 }
 

@@ -29,20 +29,10 @@ struct ExerciseImageView: View {
     @State private var timer: Timer?
 
     var body: some View {
-        ZStack {
-            if let img = currentImage {
-                Image(uiImage: img)
-                    .resizable()
-                    .aspectRatio(contentMode: contentMode)
-                    .animation(.easeInOut(duration: 0.6), value: showSecondFrame)
-            } else {
-                AppStyle.Colors.surface2
-                Image(systemName: "dumbbell")
-                    .font(.system(size: 16))
-                    .foregroundStyle(AppStyle.Colors.textTertiary)
-            }
-        }
-        .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
+        sized
+            .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
+        // Decorative: always shown beside the exercise's name, which VoiceOver already reads.
+        .accessibilityHidden(true)
         .onAppear {
             loadImages()
             if animated { startAnimation() }
@@ -54,6 +44,34 @@ struct ExerciseImageView: View {
     }
 
     // MARK: - Helpers
+
+    /// `.fill` media sits on a clear base so the view takes exactly the caller's frame; the
+    /// image is wider than a square thumbnail frame and would otherwise spill past it. `.fit`
+    /// never overflows and sizes itself from the image's aspect ratio (heroes give no height).
+    @ViewBuilder
+    private var sized: some View {
+        if contentMode == .fill {
+            Color.clear.overlay { media }
+        } else {
+            media
+        }
+    }
+
+    private var media: some View {
+        ZStack {
+            if let img = currentImage {
+                Image(uiImage: img)
+                    .resizable()
+                    .aspectRatio(contentMode: contentMode)
+                    .animation(.easeInOut(duration: 0.6), value: showSecondFrame)
+            } else {
+                AppStyle.Colors.surface2
+                Image(systemName: "dumbbell")
+                    .appFont(16)
+                    .foregroundStyle(AppStyle.Colors.textTertiary)
+            }
+        }
+    }
 
     private var currentImage: UIImage? {
         showSecondFrame ? (frame1 ?? frame0) : frame0

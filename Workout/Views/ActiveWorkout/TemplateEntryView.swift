@@ -25,10 +25,10 @@ struct TemplateEntryView: View {
             List {
                 Section {
                     NavigationLink {
-                        TemplatePickerView()
+                        TemplatePickerView(embedded: true)
                     } label: {
                         Label("Manage Templates", systemImage: "list.bullet.rectangle")
-                            .font(.system(size: 15, weight: .semibold))
+                            .appFont(15, weight: .semibold)
                             .foregroundStyle(AppStyle.Colors.brand)
                     }
                 }
@@ -73,13 +73,13 @@ struct TemplateEntryView: View {
     private var emptyState: some View {
         VStack(spacing: 12) {
             Image(systemName: "figure.strengthtraining.traditional")
-                .font(.system(size: 40))
+                .appFont(40)
                 .foregroundStyle(AppStyle.Colors.textTertiary)
             Text("No Templates Yet")
-                .font(.system(size: 16, weight: .semibold))
+                .appFont(16, weight: .semibold)
                 .foregroundStyle(AppStyle.Colors.text)
             Text("Tap Manage Templates above to create one")
-                .font(.system(size: 14))
+                .appFont(14)
                 .foregroundStyle(AppStyle.Colors.textSecondary)
                 .multilineTextAlignment(.center)
         }

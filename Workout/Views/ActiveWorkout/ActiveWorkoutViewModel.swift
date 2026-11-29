@@ -56,7 +56,11 @@ final class ActiveWorkoutViewModel {
     /// Starts a new workout session, creating CompletedExercise entries for each template exercise
     func startWorkout() {
         let isDraftSession = template?.draftKind == .workoutStaging
-        let newSession = WorkoutSession(template: isDraftSession ? nil : template)
+        let source = template?.sourceTemplateID.flatMap { WorkoutTemplate.template(withID: $0, in: modelContext) }
+        // A draft session links to the template its plan was loaded from (if any), so
+        // "done today" can tell which scheduled workout was done. Never to the draft itself,
+        // which is cleared and reused.
+        let newSession = WorkoutSession(template: isDraftSession ? source : template)
         if isDraftSession || template == nil { newSession.sessionTitle = sessionName }
         modelContext.insert(newSession)
 
@@ -78,8 +82,7 @@ final class ActiveWorkoutViewModel {
             newSession.completedExercises.append(completed)
         }
 
-        if let sourceID = template?.sourceTemplateID,
-           let source = WorkoutTemplate.template(withID: sourceID, in: modelContext) {
+        if let source {
             source.lastUsedDate = Date()
             source.timesStarted += 1
         }
@@ -94,13 +97,15 @@ final class ActiveWorkoutViewModel {
         guard let session, state == .inProgress else { return }
         session.endTime = Date()
         session.isCompleted = true
+        for exercise in session.completedExercises { exercise.renumberLoggedSets() }
         state = .finished
     }
     
     /// Adds an exercise to the current session without modifying the template
     func addExercise(_ exercise: Exercise) {
         guard let session else { return }
-        let order = allTemplateExercises.count
+        // One past the highest, not the count: deleting mid-workout leaves gaps in `order`.
+        let order = (allTemplateExercises.map(\.order).max() ?? -1) + 1
         let te = TemplateExercise(order: order, targetSets: 3, targetReps: 10, restSeconds: 0)
         te.exercise = exercise
         modelContext.insert(te)
@@ -187,7 +192,7 @@ final class ActiveWorkoutViewModel {
         for i in (index + 1)...maxIndex {
             let te = all[i]
             let ce = sortedCompletedExercises.count > i ? sortedCompletedExercises[i] : nil
-            let done = ce?.sets.filter(\.isCompleted).count ?? 0
+            let done = ce?.loggedSets.count ?? 0
             if done < te.targetSets {
                 currentExerciseIndex = i
                 return
@@ -203,7 +208,7 @@ final class ActiveWorkoutViewModel {
         let exercisesCompleted: Int
         let totalExercises: Int
         let totalSets: Int
-        let totalVolume: Double // weight × reps summed
+        let totalVolume: Double // weight × reps summed, in kg
         let exerciseBreakdowns: [ExerciseBreakdown]
         let musclesWorked: [MuscleGroup: Double] // muscle → fatigue delta
     }
@@ -216,6 +221,7 @@ final class ActiveWorkoutViewModel {
     struct SetDetail {
         let setNumber: Int
         let weight: Double
+        let unit: WeightUnit // the unit `weight` was logged in
         let reps: Int
     }
     
@@ -224,18 +230,12 @@ final class ActiveWorkoutViewModel {
         guard let session, state == .finished else { return nil }
         
         let duration = session.duration ?? 0
-        let completedExercises = sortedCompletedExercises
-        
-        let exercisesWithSets = completedExercises.filter { !$0.sets.filter(\.isCompleted).isEmpty }
-        let allCompletedSets = completedExercises.flatMap { $0.sets.filter(\.isCompleted) }
-        let totalVolume = allCompletedSets.reduce(0.0) { $0 + $1.weight * Double($1.reps) }
-        
-        let breakdowns: [ExerciseBreakdown] = completedExercises.compactMap { ce in
-            let doneSets = ce.sets.filter(\.isCompleted).sorted { $0.setNumber < $1.setNumber }
-            guard !doneSets.isEmpty else { return nil }
-            return ExerciseBreakdown(
+        let logged = session.loggedExercises
+
+        let breakdowns: [ExerciseBreakdown] = logged.map { ce in
+            ExerciseBreakdown(
                 name: ce.exercise?.name ?? "Unknown",
-                sets: doneSets.map { SetDetail(setNumber: $0.setNumber, weight: $0.weight, reps: $0.reps) }
+                sets: ce.loggedSets.map { SetDetail(setNumber: $0.setNumber, weight: $0.weight, unit: $0.storedWeightUnit, reps: $0.reps) }
             )
         }
         
@@ -243,10 +243,10 @@ final class ActiveWorkoutViewModel {
         
         return WorkoutSummary(
             duration: duration,
-            exercisesCompleted: exercisesWithSets.count,
-            totalExercises: completedExercises.count,
-            totalSets: allCompletedSets.count,
-            totalVolume: totalVolume,
+            exercisesCompleted: logged.count,
+            totalExercises: session.completedExercises.count,
+            totalSets: session.loggedSets.count,
+            totalVolume: session.volume(in: .kg),
             exerciseBreakdowns: breakdowns,
             musclesWorked: musclesWorked
         )

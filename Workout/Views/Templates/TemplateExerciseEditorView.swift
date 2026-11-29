@@ -22,6 +22,9 @@ struct TemplateExerciseEditorView: View {
     struct SetRow: Identifiable, Equatable {
         let id = UUID()
         var weight: Double
+        /// The unit `weight` is in: the planned set's stored unit until it's edited, then the
+        /// user's unit. Kept per row so an untouched row saves back exactly as it was.
+        var unit: WeightUnit
         var reps: Int
     }
 
@@ -40,12 +43,12 @@ struct TemplateExerciseEditorView: View {
         let rows: [SetRow]
         if templateExercise.setTargets.isEmpty {
             rows = (0..<max(1, templateExercise.targetSets)).map { _ in
-                SetRow(weight: templateExercise.targetWeight, reps: templateExercise.targetReps)
+                SetRow(weight: templateExercise.targetWeight, unit: templateExercise.storedTargetWeightUnit, reps: templateExercise.targetReps)
             }
         } else {
             rows = templateExercise.setTargets
                 .sorted { $0.order < $1.order }
-                .map { SetRow(weight: $0.targetWeight, reps: $0.targetReps) }
+                .map { SetRow(weight: $0.targetWeight, unit: $0.storedTargetWeightUnit, reps: $0.targetReps) }
         }
         _setRows = State(initialValue: rows)
     }
@@ -63,16 +66,23 @@ struct TemplateExerciseEditorView: View {
                     restSection
                 }
                 .padding(16)
+                .dismissesKeyboardOnTap()
             }
+            .scrollDismissesKeyboard(.interactively)
             .background(AppStyle.Colors.background)
             .navigationBarTitleDisplayMode(.inline)
             .onChange(of: setRows) { oldRows, newRows in
                 // Find which index changed and cascade independently per field
                 for i in oldRows.indices where i < newRows.count {
                     let old = oldRows[i]; let new = newRows[i]
-                    if abs(new.weight - old.weight) > 0.001 {
+                    // Compare in kg: rows can hold different units.
+                    let oldKg = old.unit.convert(old.weight, to: .kg)
+                    if abs(new.unit.convert(new.weight, to: .kg) - oldKg) > 0.001 {
                         for j in (i + 1)..<setRows.count {
-                            if abs(setRows[j].weight - old.weight) < 0.001 { setRows[j].weight = new.weight } else { break }
+                            if abs(setRows[j].unit.convert(setRows[j].weight, to: .kg) - oldKg) < 0.001 {
+                                setRows[j].weight = new.weight
+                                setRows[j].unit = new.unit
+                            } else { break }
                         }
                     }
                     if new.reps != old.reps {
@@ -120,13 +130,13 @@ struct TemplateExerciseEditorView: View {
     private var exerciseHeader: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(templateExercise.exercise?.name ?? "Exercise")
-                .font(.system(size: 18, weight: .bold))
+                .appFont(18, weight: .bold)
                 .foregroundStyle(AppStyle.Colors.text)
 
             if let exercise = templateExercise.exercise {
                 HStack(spacing: 6) {
                     Text(exercise.difficulty.rawValue)
-                        .font(.system(size: 10, weight: .semibold))
+                        .appFont(10, weight: .semibold)
                         .foregroundStyle(AppStyle.difficultyColor(exercise.difficulty))
                         .padding(.horizontal, 7)
                         .padding(.vertical, 2)
@@ -134,7 +144,7 @@ struct TemplateExerciseEditorView: View {
                         .clipShape(RoundedRectangle(cornerRadius: 6))
 
                     Text(exercise.primaryMusclesDisplayString)
-                        .font(.system(size: 10, weight: .semibold))
+                        .appFont(10, weight: .semibold)
                         .foregroundStyle(AppStyle.Colors.textSecondary)
                         .padding(.horizontal, 7)
                         .padding(.vertical, 2)
@@ -143,7 +153,7 @@ struct TemplateExerciseEditorView: View {
                 }
 
                 Text(exercise.equipmentDisplayString)
-                    .font(.system(size: 14))
+                    .appFont(14)
                     .foregroundStyle(AppStyle.Colors.textSecondary)
             }
         }
@@ -162,8 +172,9 @@ struct TemplateExerciseEditorView: View {
     private var setsSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Sets").sectionHeader()
+                .accessibilityIdentifier("templateSetsHeader")
 
-            SetsListCard(rowCount: setRows.count, rowContent: { idx in
+            SetsListCard(rowCount: setRows.count, unit: userUnit, rowContent: { idx in
                 setRowView(idx: idx)
                     .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                         if setRows.count > 1 {
@@ -177,31 +188,22 @@ struct TemplateExerciseEditorView: View {
                     }
             }, onAddSet: {
                 let last = setRows.last
-                setRows.append(SetRow(weight: last?.weight ?? 0, reps: last?.reps ?? 10))
+                setRows.append(SetRow(weight: last?.weight ?? 0, unit: last?.unit ?? userUnit, reps: last?.reps ?? 10))
             })
         }
     }
 
     private func setRowView(idx: Int) -> some View {
-        HStack(spacing: 8) {
-            Text("\(idx + 1)")
-                .font(.system(size: 14, weight: .bold))
-                .foregroundStyle(AppStyle.Colors.brand)
-                .frame(width: 32, alignment: .leading)
-
-            TextField("0", value: $setRows[idx].weight, format: .number)
-                .keyboardType(.decimalPad)
-                .frame(maxWidth: .infinity)
-                .setValueFieldStyle()
-                .accessibilityIdentifier("templateSetWeightField")
-
-            TextField("10", value: $setRows[idx].reps, format: .number)
-                .keyboardType(.numberPad)
-                .frame(maxWidth: .infinity)
-                .setValueFieldStyle()
-        }
-        .padding(.horizontal, 16)
-        .frame(height: SetsListRowMetrics.height)
+        SetsListRow(
+            index: idx, badge: .current, unit: userUnit,
+            // Shown and typed in the user's unit; a typed value is stored in that unit.
+            weight: .field(Binding(
+                get: { setRows[idx].unit.convert(setRows[idx].weight, to: userUnit) },
+                set: { setRows[idx].weight = $0; setRows[idx].unit = userUnit }
+            )),
+            reps: .field(Binding(get: { Double(setRows[idx].reps) }, set: { setRows[idx].reps = Int($0) })),
+            weightID: "templateSetWeightField"
+        )
     }
 
     // MARK: - Rest Section
@@ -224,7 +226,7 @@ struct TemplateExerciseEditorView: View {
 
         for (idx, row) in setRows.enumerated() {
             let ts = TemplateSet(order: idx, targetWeight: row.weight, targetReps: row.reps)
-            ts.targetWeightUnit = userUnit.rawValue
+            ts.targetWeightUnit = row.unit.rawValue
             ts.templateExercise = templateExercise
             modelContext.insert(ts)
         }
@@ -232,7 +234,7 @@ struct TemplateExerciseEditorView: View {
         templateExercise.targetSets   = setRows.count
         templateExercise.targetReps   = setRows.first?.reps ?? 10
         templateExercise.targetWeight = setRows.first?.weight ?? 0
-        templateExercise.targetWeightUnit = userUnit.rawValue
+        templateExercise.targetWeightUnit = (setRows.first?.unit ?? userUnit).rawValue
         templateExercise.restSeconds  = restSeconds
     }
 }

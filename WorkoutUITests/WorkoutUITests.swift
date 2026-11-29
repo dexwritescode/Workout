@@ -210,6 +210,32 @@ final class WorkoutUITests: XCTestCase {
     }
 
     @MainActor
+    func testTemplateSetFieldsCloseTheKeyboardOnTapOutsideWithNoDoneBar() throws {
+        let app = XCUIApplication()
+
+        app.buttons["Templates"].tap()
+        app.buttons["Manage Templates"].tap()
+        app.buttons["Add Template"].tap()
+        app.buttons["addExerciseInTemplateEditor"].tap()
+        XCTAssertTrue(app.staticTexts["Barbell Bench Press"].waitForExistence(timeout: 5))
+        app.staticTexts["Barbell Bench Press"].tap()
+        XCTAssertTrue(app.staticTexts["Barbell Bench Press"].waitForExistence(timeout: 5))
+        app.staticTexts["Barbell Bench Press"].tap()
+
+        let weight = app.textFields.matching(identifier: "templateSetWeightField").firstMatch
+        XCTAssertTrue(weight.waitForExistence(timeout: 5))
+        // The unit follows the device region (lbs on US simulators, as on CI).
+        XCTAssertTrue(app.staticTexts["WEIGHT (KG)"].exists || app.staticTexts["WEIGHT (LBS)"].exists, "Same unit header as the tracking screen")
+        weight.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3))
+        XCTAssertFalse(app.buttons["keyboardDoneButton"].exists, "No Done bar above the keyboard")
+
+        app.staticTexts["templateSetsHeader"].tap()
+        let closed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: app.keyboards.firstMatch)
+        XCTAssertEqual(XCTWaiter().wait(for: [closed], timeout: 3), .completed, "Tapping outside should close the keyboard")
+    }
+
+    @MainActor
     func testSwipingAnExerciseRowInTemplateEditorDeletesIt() throws {
         let app = XCUIApplication()
 
@@ -252,6 +278,117 @@ final class WorkoutUITests: XCTestCase {
 
         XCTAssertEqual(exerciseRows.count, initialCount - 1, "Exercise row should be gone after swipe-to-delete")
         XCTAssertTrue(app.buttons["Finish Workout"].exists, "Deleting an exercise mid-workout should not dismiss the active workout screen")
+    }
+
+    @MainActor
+    func testTappingACompletedSetOpensItForEditing() throws {
+        let app = XCUIApplication()
+
+        loadPushDayA(app)
+        app.buttons["Start Workout"].tap()
+        app.buttons.matching(identifier: "activeWorkoutExerciseRow").firstMatch.tap()
+
+        logFirstSet(app)
+
+        let completed = app.buttons.matching(identifier: "completedSetRow").firstMatch
+        XCTAssertTrue(completed.waitForExistence(timeout: 3), "Logged set should show as a completed row")
+        // The unit follows the device region (lbs on US simulators, as on CI).
+        XCTAssertTrue(app.staticTexts["WEIGHT (KG)"].exists || app.staticTexts["WEIGHT (LBS)"].exists, "The unit lives in the column header")
+        XCTAssertFalse(completed.label.contains("kg") || completed.label.contains("lb"), "Set values are bare numbers; got \(completed.label)")
+        completed.tap()
+
+        // The set opens with the keyboard already on its weight; no Update button to confirm.
+        let field = app.textFields["setWeightInput"]
+        XCTAssertTrue(field.waitForExistence(timeout: 3), "Tapping a completed set should open its fields")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3), "The keyboard should open on the weight")
+        XCTAssertFalse(app.buttons["Update Set 1"].exists)
+        XCTAssertTrue(app.buttons["Log Set"].isHittable, "Log Set stays visible above the keyboard")
+
+        // Type only once the field really has the keyboard: the row swaps into edit mode and
+        // takes focus as it appears, and keys sent before then go missing.
+        let focused = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hasKeyboardFocus == true"), object: field)
+        XCTAssertEqual(XCTWaiter().wait(for: [focused], timeout: 3), .completed, "The weight field should take focus")
+        let length = (field.value as? String)?.count ?? 0
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: length + 2) + "62.5")
+
+        // Tapping outside the fields closes the keyboard and keeps what was typed.
+        app.staticTexts["setsHeader"].tap()
+        let closed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: app.keyboards.firstMatch)
+        XCTAssertEqual(XCTWaiter().wait(for: [closed], timeout: 3), .completed, "Tapping outside should close the number pad")
+        XCTAssertTrue(completed.waitForExistence(timeout: 3))
+        XCTAssertTrue(completed.label.contains("62.5"), "The edit is saved as typed; got \(completed.label)")
+    }
+
+    @MainActor
+    func testSetsCanBeLoggedOutOfOrderAndLogSetFillsTheGapNext() throws {
+        let app = XCUIApplication()
+
+        loadPushDayA(app)
+        app.buttons["Start Workout"].tap()
+        app.buttons.matching(identifier: "activeWorkoutExerciseRow").firstMatch.tap()
+        logFirstSet(app)
+
+        // Tap set 3 (skipping set 2), type a weight and log it. Set 2 is the boxed current row,
+        // so set 3 is the first upcoming row.
+        let future = app.buttons.matching(identifier: "futureSetRow")
+        XCTAssertTrue(future.firstMatch.waitForExistence(timeout: 3), "Set 3 should be an upcoming row")
+        future.element(boundBy: 0).tap()
+        let field = app.textFields["setWeightInput"]
+        XCTAssertTrue(field.waitForExistence(timeout: 3), "Tapping an upcoming set should open its fields")
+        let focused = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hasKeyboardFocus == true"), object: field)
+        XCTAssertEqual(XCTWaiter().wait(for: [focused], timeout: 3), .completed)
+        let length = (field.value as? String)?.count ?? 0
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: length + 2) + "77.5")
+        app.buttons["Log Set"].tap()
+        if app.buttons["Skip"].waitForExistence(timeout: 3) { app.buttons["Skip"].tap() }
+
+        let completed = app.buttons.matching(identifier: "completedSetRow")
+        XCTAssertEqual(completed.count, 2, "Sets 1 and 3 are logged")
+        XCTAssertTrue(completed.element(boundBy: 1).label.hasPrefix("3"), "The second logged row is set 3; got \(completed.element(boundBy: 1).label)")
+        XCTAssertTrue(completed.element(boundBy: 1).label.contains("77.5"), "Set 3 keeps its typed weight")
+
+        // With no row being edited, Log Set logs the gap: set 2.
+        app.buttons["Log Set"].tap()
+        if app.buttons["Skip"].waitForExistence(timeout: 3) { app.buttons["Skip"].tap() }
+        XCTAssertEqual(completed.count, 3)
+        XCTAssertTrue(completed.element(boundBy: 1).label.hasPrefix("2"), "Log Set filled set 2; got \(completed.element(boundBy: 1).label)")
+
+        // Log Set on an already-logged row just closes it: no new set, no rest timer.
+        completed.element(boundBy: 0).tap()
+        XCTAssertTrue(app.textFields["setWeightInput"].waitForExistence(timeout: 3))
+        app.buttons["Log Set"].tap()
+        let closed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: app.keyboards.firstMatch)
+        XCTAssertEqual(XCTWaiter().wait(for: [closed], timeout: 3), .completed, "Log Set closes the keyboard")
+        XCTAssertEqual(completed.count, 3, "Relogging a set doesn't add one")
+        XCTAssertFalse(app.buttons["Skip"].exists, "Relogging a set doesn't restart the rest timer")
+    }
+
+    @MainActor
+    func testAddToTemplateFromExerciseDetailAppendsTheExercise() throws {
+        let app = XCUIApplication()
+
+        app.tabBars.buttons["Exercises"].tap()
+        let search = app.textFields["Search exercises..."]
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        search.tap()
+        search.typeText("Barbell Squat")
+        app.staticTexts["Barbell Squat"].firstMatch.tap()
+
+        let add = app.buttons["+ Add to Template"]
+        XCTAssertTrue(add.waitForExistence(timeout: 5))
+        for _ in 0..<3 where !add.isHittable { app.swipeUp() }
+        add.tap()
+
+        XCTAssertTrue(app.navigationBars["Add to Template"].waitForExistence(timeout: 5), "Should open the template picker")
+        app.staticTexts["Push Day A"].tap()
+        XCTAssertTrue(app.staticTexts["addedToTemplateConfirmation"].waitForExistence(timeout: 3), "Should confirm the exercise was added")
+
+        // The tab bar minimises while scrolling down; scroll back up to restore it.
+        let workoutTab = app.tabBars.buttons["Workout"]
+        for _ in 0..<3 where !workoutTab.isHittable { app.swipeDown() }
+        workoutTab.tap()
+        loadPushDayA(app)
+        XCTAssertTrue(app.staticTexts["Barbell Squat"].waitForExistence(timeout: 5), "Push Day A should now include Barbell Squat")
     }
 
     @MainActor
@@ -309,6 +446,76 @@ final class WorkoutUITests: XCTestCase {
 
         XCTAssertTrue(app.buttons["Start Workout"].waitForExistence(timeout: 5), "Today's scheduled template should auto-load")
         XCTAssertTrue(app.staticTexts["Push Day A"].exists, "The staged plan should be the scheduled template")
+    }
+
+    @MainActor
+    func testSavingTodaysScheduledWorkoutShowsDoneForTodayInsteadOfReloadingIt() throws {
+        let app = XCUIApplication()
+        scheduleTodayAsPushDayA(app)
+
+        XCTAssertTrue(app.buttons["Start Workout"].waitForExistence(timeout: 5), "Today's scheduled template should auto-load")
+        app.buttons["Start Workout"].tap()
+        app.buttons.matching(identifier: "activeWorkoutExerciseRow").firstMatch.tap()
+        logFirstSet(app)
+        app.navigationBars.buttons.firstMatch.tap()
+        finishAndSave(app)
+
+        XCTAssertTrue(app.staticTexts["doneTodayMessage"].waitForExistence(timeout: 10), "After saving, the Workout tab should say today's workout is done")
+        XCTAssertFalse(app.buttons["Start Workout"].exists, "Today's plan must not reload after it was saved")
+        XCTAssertTrue(app.buttons["Load Template"].exists, "Loading another template should still be possible")
+    }
+
+    @MainActor
+    func testSavingTodaysWorkoutWithNoSetsLoggedDoesNotCountAsDone() throws {
+        let app = XCUIApplication()
+        scheduleTodayAsPushDayA(app)
+
+        XCTAssertTrue(app.buttons["Start Workout"].waitForExistence(timeout: 5))
+        app.buttons["Start Workout"].tap()
+        finishAndSave(app)
+
+        XCTAssertTrue(app.buttons["Start Workout"].waitForExistence(timeout: 10), "A save with nothing logged leaves today's plan to do")
+        XCTAssertFalse(app.staticTexts["doneTodayMessage"].exists)
+    }
+
+    /// Assigns Push Day A to today's weekday and returns to the Workout tab.
+    private func scheduleTodayAsPushDayA(_ app: XCUIApplication) {
+        XCTAssertTrue(app.buttons["Workout Settings"].waitForExistence(timeout: 5))
+        app.buttons["Workout Settings"].tap()
+        XCTAssertTrue(app.staticTexts["Weekly Schedule"].waitForExistence(timeout: 5))
+        app.staticTexts["Weekly Schedule"].tap()
+        let todayRow = app.buttons["weekdayRow-\(Calendar.current.component(.weekday, from: Date()))"]
+        XCTAssertTrue(todayRow.waitForExistence(timeout: 5))
+        todayRow.tap()
+        XCTAssertTrue(app.staticTexts["Push Day A"].waitForExistence(timeout: 5))
+        app.staticTexts["Push Day A"].tap()
+        XCTAssertTrue(todayRow.waitForExistence(timeout: 5))
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Workout Settings"].waitForExistence(timeout: 5))
+        app.navigationBars.buttons.firstMatch.tap()
+    }
+
+    /// On an exercise's tracking screen: logs set 1 (typing a weight if none is planned) and
+    /// skips the rest timer.
+    private func logFirstSet(_ app: XCUIApplication) {
+        let logSet = app.buttons["Log Set"]
+        XCTAssertTrue(logSet.waitForExistence(timeout: 5))
+        if !logSet.isEnabled {
+            app.staticTexts["currentSetWeight"].tap()
+            let weight = app.textFields["setWeightInput"]
+            XCTAssertTrue(weight.waitForExistence(timeout: 2))
+            weight.tap()
+            weight.typeText("60")
+        }
+        logSet.tap()
+        if app.buttons["Skip"].waitForExistence(timeout: 3) { app.buttons["Skip"].tap() }
+    }
+
+    private func finishAndSave(_ app: XCUIApplication) {
+        XCTAssertTrue(app.buttons["Finish Workout"].waitForExistence(timeout: 5))
+        app.buttons["Finish Workout"].tap()
+        XCTAssertTrue(app.buttons["Save Workout"].waitForExistence(timeout: 5))
+        app.buttons["Save Workout"].tap()
     }
 
     @MainActor

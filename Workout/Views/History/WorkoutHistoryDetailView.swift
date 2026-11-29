@@ -19,18 +19,9 @@ struct WorkoutHistoryDetailView: View {
         self.session = session
     }
 
-    private var sortedExercises: [CompletedExercise] {
-        session.completedExercises.sorted { $0.order < $1.order }
-    }
+    private var totalSets: Int { session.loggedSets.count }
 
-    private var totalSets: Int {
-        sortedExercises.flatMap { $0.sets.filter(\.isCompleted) }.count
-    }
-
-    private var totalVolume: Double {
-        sortedExercises.flatMap { $0.sets.filter(\.isCompleted) }
-            .reduce(0.0) { $0 + $1.weight * Double($1.reps) }
-    }
+    private var totalVolume: Double { session.volume(in: userUnit) }
 
     var body: some View {
         ScrollView {
@@ -43,14 +34,8 @@ struct WorkoutHistoryDetailView: View {
                     .sectionHeader()
                     .frame(maxWidth: .infinity, alignment: .leading)
 
-                ForEach(Array(sortedExercises.enumerated()), id: \.element.id) { index, completedExercise in
-                    let doneSets = completedExercise.sets
-                        .filter(\.isCompleted)
-                        .sorted { $0.setNumber < $1.setNumber }
-
-                    if !doneSets.isEmpty {
-                        exerciseCard(completedExercise, sets: doneSets, index: index)
-                    }
+                ForEach(Array(session.loggedExercises.enumerated()), id: \.element.id) { index, completedExercise in
+                    exerciseCard(completedExercise, sets: completedExercise.loggedSets, index: index)
                 }
             }
             .padding(16)
@@ -68,39 +53,26 @@ struct WorkoutHistoryDetailView: View {
     // MARK: - Stats Row
 
     private var statsRow: some View {
-        HStack(spacing: 8) {
+        AdaptiveStack(spacing: 8) {
             if let duration = session.duration {
-                statCard(value: formatDuration(duration), label: "Duration")
+                StatTile(value: formatDuration(duration), label: "Duration")
             }
-            statCard(value: "\(totalSets)", label: "Sets")
-            statCard(value: formatVolume(totalVolume), label: "Volume")
+            StatTile(value: "\(totalSets)", label: "Sets")
+            StatTile(value: userUnit.formattedVolume(totalVolume), label: "Volume")
         }
-    }
-
-    private func statCard(value: String, label: String) -> some View {
-        VStack(spacing: 2) {
-            Text(value)
-                .font(.system(size: 17, weight: .heavy))
-                .foregroundStyle(AppStyle.Colors.brand)
-            Text(label)
-                .font(.system(size: 10, weight: .medium))
-                .foregroundStyle(AppStyle.Colors.textTertiary)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 12)
-        .background(AppStyle.Colors.surface1)
-        .clipShape(RoundedRectangle(cornerRadius: AppStyle.Radius.medium))
-        .overlay(
-            RoundedRectangle(cornerRadius: AppStyle.Radius.medium)
-                .stroke(AppStyle.Colors.border, lineWidth: 1)
-        )
     }
 
     // MARK: - Exercise Card
 
     private func exerciseCard(_ completedExercise: CompletedExercise, sets: [ExerciseSet], index: Int) -> some View {
-        let exVol = sets.reduce(0.0) { $0 + $1.weight * Double($1.reps) }
-        let best = sets.max(by: { $0.weight < $1.weight })
+        let exVol = userUnit.volume(of: sets)
+        // Best = heaviest set, more reps breaking a tie. The ↑ marks that same set, and only
+        // when it stands out: more than one set, and no other set matches its weight and reps.
+        let best = sets.max(by: { ($0.weight(in: .kg), $0.reps) < ($1.weight(in: .kg), $1.reps) })
+        let bestSetID: UUID? = best.flatMap { b in
+            let ties = sets.filter { abs($0.weight(in: .kg) - b.weight(in: .kg)) < 0.001 && $0.reps == b.reps }
+            return sets.count > 1 && ties.count == 1 ? b.id : nil
+        }
 
         return VStack(spacing: 0) {
             // Header
@@ -110,26 +82,28 @@ struct WorkoutHistoryDetailView: View {
                     .frame(width: 32, height: 32)
                     .overlay(
                         Image(systemName: "dumbbell")
-                            .font(.system(size: 13))
+                            .appFont(13)
                             .foregroundStyle(AppStyle.Colors.brand)
                     )
+                    .hiddenAtAccessibilitySizes()
 
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(completedExercise.exercise?.name ?? "Unknown")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(AppStyle.Colors.text)
-                    if let best {
-                        Text("\(sets.count) sets · Best: \(userUnit.display(best.weight, storedIn: best.storedWeightUnit)) × \(best.reps)")
-                            .font(.system(size: 11))
-                            .foregroundStyle(AppStyle.Colors.textTertiary)
+                AdaptiveStack(spacing: 4) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(completedExercise.exercise?.name ?? "Unknown")
+                            .appFont(14, weight: .semibold)
+                            .foregroundStyle(AppStyle.Colors.text)
+                        if let best {
+                            Text("^[\(sets.count) set](inflect: true) · Best: \(userUnit.display(best.weight, storedIn: best.storedWeightUnit)) × \(best.reps)")
+                                .appFont(11)
+                                .foregroundStyle(AppStyle.Colors.textTertiary)
+                        }
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                    Text(userUnit.formattedVolume(exVol))
+                        .appFont(13, weight: .semibold)
+                        .foregroundStyle(AppStyle.Colors.textSecondary)
                 }
-
-                Spacer()
-
-                Text(formatVolume(exVol))
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(AppStyle.Colors.textSecondary)
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 12)
@@ -139,13 +113,15 @@ struct WorkoutHistoryDetailView: View {
 
             // Column headers
             HStack {
-                Text("Set").frame(width: 36, alignment: .leading)
+                Text("Set").setsListIndexColumn()
                 Text("Weight").frame(maxWidth: .infinity, alignment: .leading)
                 Text("Reps").frame(maxWidth: .infinity, alignment: .leading)
                 Text("Vol").frame(maxWidth: .infinity, alignment: .leading)
             }
-            .font(.system(size: 10, weight: .semibold))
+            .appFont(10, weight: .semibold)
             .foregroundStyle(AppStyle.Colors.textTertiary)
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
             .textCase(.uppercase)
             .tracking(0.5)
             .padding(.horizontal, 14)
@@ -156,28 +132,30 @@ struct WorkoutHistoryDetailView: View {
 
             // Set rows
             ForEach(sets, id: \.id) { set in
-                let isBest = set.weight == best?.weight
+                let isBest = set.id == bestSetID
                 HStack {
                     Text("\(set.setNumber)")
-                        .font(.system(size: 14, weight: .semibold))
+                        .appFont(14, weight: .semibold)
                         .foregroundStyle(AppStyle.Colors.textTertiary)
-                        .frame(width: 36, alignment: .leading)
+                        .setsListIndexColumn()
 
                     Text(userUnit.display(set.weight, storedIn: set.storedWeightUnit))
-                        .font(.system(size: 14))
+                        .appFont(14)
                         .foregroundStyle(AppStyle.Colors.text)
                         .frame(maxWidth: .infinity, alignment: .leading)
 
                     Text("\(set.reps)")
-                        .font(.system(size: 14))
+                        .appFont(14)
                         .foregroundStyle(AppStyle.Colors.text)
                         .frame(maxWidth: .infinity, alignment: .leading)
 
-                    Text(formatSetVolume(set.storedWeightUnit.convert(set.weight, to: userUnit) * Double(set.reps)) + (isBest ? " ↑" : ""))
-                        .font(.system(size: 14, weight: isBest ? .semibold : .regular))
+                    Text(userUnit.formattedVolume(userUnit.volume(of: [set]), withUnit: false) + (isBest ? " ↑" : ""))
+                        .appFont(14, weight: isBest ? .semibold : .regular)
                         .foregroundStyle(isBest ? AppStyle.Colors.brand : AppStyle.Colors.textSecondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
                 .padding(.horizontal, 14)
                 .padding(.vertical, 7)
                 .background(isBest ? AppStyle.Colors.brand.opacity(0.05) : Color.clear)
@@ -202,21 +180,6 @@ struct WorkoutHistoryDetailView: View {
         let minutes = (totalSeconds % 3600) / 60
         if hours > 0 { return "\(hours)h \(minutes)m" }
         return "\(minutes) min"
-    }
-
-    private func formatVolume(_ volume: Double) -> String {
-        let u = userUnit.abbreviation
-        if volume >= 1000 {
-            return String(format: "%.1fk \(u)", volume / 1000)
-        }
-        return String(format: "%.0f \(u)", volume)
-    }
-
-    private func formatSetVolume(_ volume: Double) -> String {
-        if volume >= 1000 {
-            return String(format: "%.1ft", volume / 1000)
-        }
-        return String(format: "%.0f", volume)
     }
 }
 

@@ -17,14 +17,15 @@ struct PlateCalculatorView: View {
     @Query private var allSettings: [UserSettings]
 
     private var settings: UserSettings? { allSettings.first }
-    private var isKg: Bool { settings?.unit == .kg }
+    private var unit: WeightUnit { settings?.unit ?? .kg }
+    private var isKg: Bool { unit == .kg }
     private var barbellWeight: Double { isKg ? (settings?.barbellWeightKg ?? 20) : (settings?.barbellWeightLbs ?? 45) }
     private var availablePlates: [Double] {
         let plates = isKg ? (settings?.availablePlatesKg ?? UserSettings.standardPlatesKg)
                           : (settings?.availablePlatesLbs ?? UserSettings.standardPlatesLbs)
         return plates.sorted(by: >)
     }
-    private var unitLabel: String { isKg ? "kg" : "lbs" }
+    private var unitLabel: String { unit.abbreviation }
 
     private var platesPerSide: [(plate: Double, count: Int)] {
         let perSide = max(0, targetWeight - barbellWeight) / 2
@@ -92,26 +93,26 @@ struct PlateCalculatorView: View {
         HStack(spacing: 0) {
             VStack(spacing: 2) {
                 Text("\(formatWeight(targetWeight)) \(unitLabel)")
-                    .font(.system(size: 32, weight: .heavy))
+                    .appFont(32, weight: .heavy)
                     .foregroundStyle(AppStyle.Colors.text)
                 Text("target")
-                    .font(.system(size: 12))
+                    .appFont(12)
                     .foregroundStyle(AppStyle.Colors.textTertiary)
             }
             .frame(maxWidth: .infinity)
 
             Text("→")
-                .font(.system(size: 20))
+                .appFont(20)
                 .foregroundStyle(AppStyle.Colors.textTertiary)
 
             VStack(spacing: 2) {
                 Text("\(formatWeight(loadedWeight)) \(unitLabel)")
-                    .font(.system(size: 32, weight: .heavy))
+                    .appFont(32, weight: .heavy)
                     .foregroundStyle(abs(loadedWeight - targetWeight) < 0.01
                         ? AppStyle.Colors.brand
                         : AppStyle.Colors.textSecondary)
                 Text("loaded")
-                    .font(.system(size: 12))
+                    .appFont(12)
                     .foregroundStyle(AppStyle.Colors.textTertiary)
             }
             .frame(maxWidth: .infinity)
@@ -156,29 +157,10 @@ struct PlateCalculatorView: View {
         )
     }
 
-    private func plateSlice(_ kg: Double) -> some View {
-        let height: CGFloat = switch kg {
-        case 25: 48
-        case 20: 42
-        case 15: 36
-        case 10: 30
-        case 5:  24
-        default: 18
-        }
-        return RoundedRectangle(cornerRadius: 2)
-            .fill(plateColor(kg))
-            .frame(width: 10, height: height)
-    }
-
-    private func plateColor(_ kg: Double) -> Color {
-        switch kg {
-        case 25:   return Color(red: 0.85, green: 0.15, blue: 0.15) // red
-        case 20:   return Color(red: 0.10, green: 0.45, blue: 0.85) // blue
-        case 15:   return Color(red: 0.90, green: 0.70, blue: 0.10) // yellow
-        case 10:   return Color(red: 0.20, green: 0.65, blue: 0.30) // green
-        case 5:    return Color(red: 0.55, green: 0.55, blue: 0.60) // grey
-        default:   return Color(red: 0.80, green: 0.75, blue: 0.70) // light
-        }
+    private func plateSlice(_ plate: Double) -> some View {
+        RoundedRectangle(cornerRadius: 2)
+            .fill(PlateStyle.color(plate, unit: unit))
+            .frame(width: 10, height: PlateStyle.height(plate, unit: unit))
     }
 
     // MARK: - Plate List
@@ -190,7 +172,7 @@ struct PlateCalculatorView: View {
                     .sectionHeader()
                 Spacer()
                 Text("Bar: \(formatWeight(barbellWeight)) \(unitLabel)")
-                    .font(.system(size: 12))
+                    .appFont(12)
                     .foregroundStyle(AppStyle.Colors.textTertiary)
             }
             .padding(.leading, 4)
@@ -200,19 +182,21 @@ struct PlateCalculatorView: View {
                     if index > 0 { AppStyle.Colors.border.frame(height: 1).padding(.leading, 16) }
                     HStack {
                         Circle()
-                            .fill(plateColor(entry.plate))
+                            .fill(PlateStyle.color(entry.plate, unit: unit))
                             .frame(width: 12, height: 12)
                         Text("\(formatWeight(entry.plate)) \(unitLabel)")
-                            .font(.system(size: 15, weight: .semibold))
+                            .appFont(15, weight: .semibold)
                             .foregroundStyle(AppStyle.Colors.text)
-                        Spacer()
+                            .fixedSize()
+                        Spacer(minLength: 8)
                         Text("× \(entry.count)")
-                            .font(AppStyle.Typography.mono(15, weight: .medium))
+                            .appFont(15, weight: .medium, design: .monospaced)
                             .foregroundStyle(AppStyle.Colors.textSecondary)
-                        Text("= \(formatWeight(entry.plate * Double(entry.count))) kg")
-                            .font(.system(size: 13))
+                            .fixedSize()
+                        Text("= \(formatWeight(entry.plate * Double(entry.count))) \(unitLabel)")
+                            .appFont(13)
                             .foregroundStyle(AppStyle.Colors.textTertiary)
-                            .frame(width: 72, alignment: .trailing)
+                            .fixedSize()
                     }
                     .padding(.horizontal, 16)
                     .padding(.vertical, 12)
@@ -232,10 +216,10 @@ struct PlateCalculatorView: View {
     private var nearestNote: some View {
         HStack(spacing: 8) {
             Image(systemName: "info.circle")
-                .font(.system(size: 13))
+                .appFont(13)
                 .foregroundStyle(AppStyle.Colors.textTertiary)
-            Text("Nearest loadable weight is \(formatWeight(loadedWeight)) kg")
-                .font(.system(size: 13))
+            Text("Nearest loadable weight is \(formatWeight(loadedWeight)) \(unitLabel)")
+                .appFont(13)
                 .foregroundStyle(AppStyle.Colors.textTertiary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -246,13 +230,13 @@ struct PlateCalculatorView: View {
     private var emptyState: some View {
         VStack(spacing: 12) {
             Image(systemName: "scalemass")
-                .font(.system(size: 36))
+                .appFont(36)
                 .foregroundStyle(AppStyle.Colors.textTertiary)
             Text("Just the bar")
-                .font(.system(size: 16, weight: .semibold))
+                .appFont(16, weight: .semibold)
                 .foregroundStyle(AppStyle.Colors.text)
             Text("Target weight equals the barbell — no plates needed.")
-                .font(.system(size: 14))
+                .appFont(14)
                 .foregroundStyle(AppStyle.Colors.textSecondary)
                 .multilineTextAlignment(.center)
         }
@@ -264,9 +248,7 @@ struct PlateCalculatorView: View {
     // MARK: - Helpers
 
     private func formatWeight(_ value: Double) -> String {
-        value.truncatingRemainder(dividingBy: 1) == 0
-            ? String(format: "%.0f", value)
-            : String(format: "%.2g", value)
+        WeightUnit.number(value, maxDecimals: 2)
     }
 }
 

@@ -82,7 +82,7 @@ struct MuscleSilhouetteView: View {
 
                 // Swipe hint icon
                 Image(systemName: "rotate.3d")
-                    .font(.system(size: 16, weight: .medium))
+                    .appFont(16, weight: .medium)
                     .foregroundStyle(AppStyle.Colors.textTertiary)
                     .padding(10)
             }
@@ -94,14 +94,14 @@ struct MuscleSilhouetteView: View {
                         .fill(AppStyle.Colors.success)
                         .frame(width: 7, height: 7)
                     Text("Recovered")
-                        .font(.system(size: 10, weight: .medium))
+                        .appFont(10, weight: .medium)
                         .foregroundStyle(AppStyle.Colors.textTertiary)
                 }
 
                 Spacer()
 
                 Text(side == .front ? "Front" : "Back")
-                    .font(.system(size: 11, weight: .semibold))
+                    .appFont(11, weight: .semibold)
                     .foregroundStyle(AppStyle.Colors.textTertiary)
                     .animation(.easeInOut(duration: 0.2), value: side)
 
@@ -109,13 +109,15 @@ struct MuscleSilhouetteView: View {
 
                 HStack(spacing: 5) {
                     Text("Fatigued")
-                        .font(.system(size: 10, weight: .medium))
+                        .appFont(10, weight: .medium)
                         .foregroundStyle(AppStyle.Colors.textTertiary)
                     Circle()
                         .fill(AppStyle.Colors.error)
                         .frame(width: 7, height: 7)
                 }
             }
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
             .padding(.horizontal, 2)
         }
     }

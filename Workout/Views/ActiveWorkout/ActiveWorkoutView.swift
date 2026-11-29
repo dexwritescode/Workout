@@ -12,6 +12,7 @@ import SwiftData
 struct ActiveWorkoutView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(ActiveWorkoutCoordinator.self) private var coordinator
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Query private var allSettings: [UserSettings]
     private var userUnit: WeightUnit { allSettings.first?.unit ?? .kg }
     @State private var showCancelConfirmation = false
@@ -65,7 +66,7 @@ struct ActiveWorkoutView: View {
                     coordinator.minimize()
                 } label: {
                     Image(systemName: "chevron.down")
-                        .font(.system(size: 15, weight: .semibold))
+                        .appFont(15, weight: .semibold)
                 }
                 .accessibilityLabel("Minimize Workout")
             }
@@ -75,7 +76,7 @@ struct ActiveWorkoutView: View {
                         showCancelConfirmation = true
                     } label: {
                         Image(systemName: "xmark")
-                            .font(.system(size: 15, weight: .semibold))
+                            .appFont(15, weight: .semibold)
                     }
                     .accessibilityLabel("Cancel Workout")
                 }
@@ -157,9 +158,9 @@ struct ActiveWorkoutView: View {
             } label: {
                 HStack(spacing: 10) {
                     Image(systemName: "checkmark")
-                        .font(.system(size: 15, weight: .bold))
+                        .appFont(15, weight: .bold)
                     Text("Finish Workout")
-                        .font(.system(size: 16, weight: .bold))
+                        .appFont(16, weight: .bold)
                 }
             }
             .buttonStyle(PrimaryActionButtonStyle(color: AppStyle.Colors.success))
@@ -173,10 +174,10 @@ struct ActiveWorkoutView: View {
             let elapsed = context.date.timeIntervalSince(viewModel.session?.startTime ?? .now)
             HStack(spacing: 8) {
                 Image(systemName: "timer")
-                    .font(.system(size: 15))
+                    .appFont(15)
                     .foregroundStyle(AppStyle.Colors.textSecondary)
                 Text(ActiveWorkoutViewModel.formatDuration(elapsed))
-                    .font(AppStyle.Typography.mono(15, weight: .medium))
+                    .appFont(15, weight: .medium, design: .monospaced)
                     .foregroundStyle(AppStyle.Colors.brand)
                     .contentTransition(.numericText())
             }
@@ -220,12 +221,22 @@ struct ActiveWorkoutView: View {
         .contentMargins(.vertical, 12, for: .scrollContent)
     }
 
+    private func muscleChip(_ muscle: String) -> some View {
+        Text(muscle)
+            .appFont(10, weight: .semibold)
+            .foregroundStyle(AppStyle.Colors.textSecondary)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 2)
+            .background(AppStyle.Colors.textSecondary.opacity(0.13))
+            .clipShape(RoundedRectangle(cornerRadius: 6))
+    }
+
     private func exerciseRowContent(viewModel: ActiveWorkoutViewModel, templateExercise: TemplateExercise, index: Int) -> some View {
         let isCurrent = index == viewModel.currentExerciseIndex
         let completedExercise = viewModel.sortedCompletedExercises.count > index
             ? viewModel.sortedCompletedExercises[index]
             : nil
-        let completedSetsCount = completedExercise?.sets.filter(\.isCompleted).count ?? 0
+        let completedSetsCount = completedExercise?.loggedSets.count ?? 0
         let isExerciseDone = completedSetsCount >= templateExercise.targetSets
 
         return HStack(spacing: 14) {
@@ -244,7 +255,7 @@ struct ActiveWorkoutView: View {
                         .fill(AppStyle.Colors.success.opacity(0.75))
                         .frame(width: 36, height: 36)
                     Image(systemName: "checkmark")
-                        .font(.system(size: 13, weight: .bold))
+                        .appFont(13, weight: .bold)
                         .foregroundStyle(.white)
                 }
             }
@@ -253,47 +264,46 @@ struct ActiveWorkoutView: View {
             .overlay(
                 Circle().stroke(isCurrent ? AppStyle.Colors.brand : Color.clear, lineWidth: 2.5)
             )
+            .hiddenAtAccessibilitySizes()
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(templateExercise.exercise?.name ?? "Unknown Exercise")
-                    .font(.system(size: 15, weight: isCurrent ? .bold : .medium))
+                    .appFont(15, weight: isCurrent ? .bold : .medium)
                     .foregroundStyle(AppStyle.Colors.text)
 
                 if completedSetsCount > 0 {
-                    Text("\(completedSetsCount)/\(templateExercise.targetSets) sets logged")
-                        .font(.system(size: 13))
+                    Text("\(completedSetsCount)/^[\(templateExercise.targetSets) set](inflect: true) logged")
+                        .appFont(13)
                         .foregroundStyle(AppStyle.Colors.textTertiary)
                 } else {
                     let weightText = templateExercise.targetWeight > 0
                         ? " · \(userUnit.display(templateExercise.targetWeight, storedIn: templateExercise.storedTargetWeightUnit))"
                         : ""
-                    Text("\(templateExercise.targetSets) sets × \(templateExercise.targetReps) reps\(weightText)")
-                        .font(.system(size: 13))
+                    Text("^[\(templateExercise.targetSets) set](inflect: true) × \(templateExercise.targetReps) reps\(weightText)")
+                        .appFont(13)
                         .foregroundStyle(AppStyle.Colors.textTertiary)
                 }
 
                 if isCurrent && !isExerciseDone {
                     Text("Tap to track sets →")
-                        .font(.system(size: 11, weight: .semibold))
+                        .appFont(11, weight: .semibold)
                         .foregroundStyle(AppStyle.Colors.brand)
                         .padding(.top, 1)
                 }
+
+                if dynamicTypeSize.isAccessibilitySize, let muscle = templateExercise.exercise?.primaryMusclesDisplayString {
+                    muscleChip(muscle)
+                }
             }
 
-            Spacer()
+            Spacer(minLength: 0)
 
-            if let muscle = templateExercise.exercise?.primaryMusclesDisplayString {
-                Text(muscle)
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(AppStyle.Colors.textSecondary)
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 2)
-                    .background(AppStyle.Colors.textSecondary.opacity(0.13))
-                    .clipShape(RoundedRectangle(cornerRadius: 6))
+            if !dynamicTypeSize.isAccessibilitySize, let muscle = templateExercise.exercise?.primaryMusclesDisplayString {
+                muscleChip(muscle)
             }
 
             Image(systemName: "chevron.right")
-                .font(.system(size: 13))
+                .appFont(13)
                 .foregroundStyle(AppStyle.Colors.textTertiary)
         }
         .padding(.horizontal, 14)
@@ -314,10 +324,10 @@ struct ActiveWorkoutView: View {
     private var finishedPlaceholder: some View {
         VStack {
             Image(systemName: "checkmark.circle.fill")
-                .font(.system(size: AppStyle.IconSize.hero))
+                .appFont(AppStyle.IconSize.hero)
                 .foregroundStyle(AppStyle.Colors.success)
             Text("Workout Complete!")
-                .font(.system(size: 18, weight: .bold))
+                .appFont(18, weight: .bold)
                 .foregroundStyle(AppStyle.Colors.text)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

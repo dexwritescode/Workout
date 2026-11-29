@@ -20,54 +20,75 @@ struct ExerciseTrackingView: View {
     @Query private var allSettings: [UserSettings]
     private var userUnit: WeightUnit { allSettings.first?.unit ?? .kg }
 
-    @State private var weight: Double = 0
-    @State private var reps: Double = 10
+    /// A row's weight (in the user's unit) and reps.
+    private struct SetValues { var weight: Double; var reps: Double }
+
+    /// What was typed into rows that aren't logged yet, by row. Kept until the row is logged.
+    @State private var drafts: [Int: SetValues] = [:]
+    /// The row whose fields are open, if any.
+    @State private var editingRow: Int?
     @State private var showRestTimer = false
     @State private var restTimerEndDate: Date?
-    @State private var editingSet: ExerciseSet?
     @State private var extraSets: Int = 0
     @State private var lastSession: (date: Date, sets: [(weight: Double, reps: Int)])? = nil
     @State private var showPlateCalculator = false
-    @State private var editingOriginalWeight: Double = 0
-    @State private var editingOriginalReps: Int = 0
-    @State private var isCurrentRowEditing: Bool = false
+    @FocusState private var focusedField: SetField?
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private static let restTimerKey = "activeRestTimerEndDate"
 
     private var completedSets: [ExerciseSet] {
-        completedExercise.sets
-            .filter(\.isCompleted)
-            .sorted { $0.setNumber < $1.setNumber }
+        completedExercise.loggedSets
+    }
+
+    /// Logged sets by row: row `i` holds set number `i + 1`. Sets can be logged in any order;
+    /// they're renumbered 1…N when the workout finishes.
+    private var loggedByRow: [Int: ExerciseSet] {
+        Dictionary(completedSets.map { ($0.setNumber - 1, $0) }, uniquingKeysWith: { first, _ in first })
     }
 
     private var targetSets: Int {
-        max(max(1, completedSets.count), templateExercise.targetSets + extraSets)
+        max(1, completedSets.map(\.setNumber).max() ?? 0, templateExercise.targetSets + extraSets)
     }
 
-    private var currentSetNumber: Int {
-        completedSets.count + 1
+    private var firstUnloggedRow: Int? {
+        let logged = loggedByRow
+        return (0..<targetSets).first { logged[$0] == nil }
     }
 
     private var allSetsComplete: Bool {
-        completedSets.count >= targetSets
+        firstUnloggedRow == nil
+    }
+
+    /// The row Log Set acts on: the one being edited, else the first one not logged yet.
+    private var selectedRow: Int? {
+        editingRow ?? firstUnloggedRow
+    }
+
+    private var selectedRowIsLogged: Bool {
+        selectedRow.map { loggedByRow[$0] != nil } ?? false
+    }
+
+    private var selectedWeight: Double {
+        selectedRow.map { values(forRow: $0).weight } ?? 0
     }
 
     var body: some View {
         VStack(spacing: 0) {
             // Nav subtitle
             HStack(spacing: 6) {
-                Text("\(completedSets.count > 0 ? completedSets.count : 1) of \(targetSets) sets")
-                    .font(.system(size: 11))
+                Text("\(completedSets.count > 0 ? completedSets.count : 1) of ^[\(targetSets) set](inflect: true)")
+                    .appFont(11)
                     .foregroundStyle(AppStyle.Colors.textTertiary)
                 Text("·")
                     .foregroundStyle(AppStyle.Colors.textTertiary)
                 Text(completedExercise.exercise?.primaryMusclesDisplayString ?? "")
-                    .font(.system(size: 11))
+                    .appFont(11)
                     .foregroundStyle(AppStyle.Colors.textTertiary)
                 Spacer()
                 if allSetsComplete {
                     Text("Done")
-                        .font(.system(size: 10, weight: .semibold))
+                        .appFont(10, weight: .semibold)
                         .foregroundStyle(AppStyle.Colors.success)
                         .padding(.horizontal, 7)
                         .padding(.vertical, 2)
@@ -108,19 +129,27 @@ struct ExerciseTrackingView: View {
                     setsTable
 
                     // All complete banner
-                    if allSetsComplete && editingSet == nil {
+                    if allSetsComplete && editingRow == nil {
                         allCompleteBanner
                             .transition(.scale.combined(with: .opacity))
                     }
                 }
                 .padding(16)
+                .dismissesKeyboardOnTap()
                 .animation(.easeInOut(duration: 0.3), value: showRestTimer)
                 .animation(.easeInOut(duration: 0.3), value: allSetsComplete)
-                .animation(.easeInOut(duration: 0.3), value: editingSet?.id)
+                .animation(.easeInOut(duration: 0.3), value: editingRow)
             }
+            .scrollDismissesKeyboard(.interactively)
 
-            // Bottom button
+            // Bottom button. Outside the ScrollView, so it rides up with the keyboard and the
+            // list shrinks to the space above it.
             bottomButton
+        }
+        // No Done bar on the number pads: tapping outside the fields or scrolling closes the
+        // keyboard, and every value is already saved as it's typed.
+        .onChange(of: focusedField) { _, field in
+            if field == nil { editingRow = nil }
         }
         .background(AppStyle.Colors.background)
         .navigationTitle(completedExercise.exercise?.name ?? "Exercise")
@@ -129,10 +158,11 @@ struct ExerciseTrackingView: View {
             ToolbarItem(placement: .primaryAction) {
                 if let exercise = completedExercise.exercise {
                     NavigationLink {
-                        ExerciseDetailView(exercise: exercise)
+                        ExerciseDetailView(exercise: exercise, showsAddToTemplate: false)
                     } label: {
                         Image(systemName: "info.circle")
                     }
+                    .accessibilityLabel("Exercise info")
                     .accessibilityIdentifier("exerciseInfoButton")
                 }
             }
@@ -142,12 +172,13 @@ struct ExerciseTrackingView: View {
                 } label: {
                     Image(systemName: "scalemass")
                 }
+                .accessibilityLabel("Plate calculator")
                 .accessibilityIdentifier("plateCalculatorButton")
-                .disabled(weight <= 0)
+                .disabled(selectedWeight <= 0)
             }
         }
         .sheet(isPresented: $showPlateCalculator) {
-            PlateCalculatorView(targetWeight: weight)
+            PlateCalculatorView(targetWeight: selectedWeight)
         }
         .onAppear {
             restoreState()
@@ -159,28 +190,24 @@ struct ExerciseTrackingView: View {
     @ViewBuilder
     private var lastSessionBanner: some View {
         if let info = lastSession {
-            HStack(spacing: 8) {
-                Image(systemName: "clock.arrow.circlepath")
-                    .font(.system(size: 12))
-                    .foregroundStyle(AppStyle.Colors.textTertiary)
-                Text(info.date.formatted(.relative(presentation: .named)))
-                    .font(.system(size: 12, weight: .medium))
+            AdaptiveStack(spacing: 6) {
+                HStack(spacing: 8) {
+                    Image(systemName: "clock.arrow.circlepath")
+                        .appFont(12)
+                        .foregroundStyle(AppStyle.Colors.textTertiary)
+                    Text(info.date.formatted(.relative(presentation: .named)))
+                        .appFont(12, weight: .medium)
+                        .foregroundStyle(AppStyle.Colors.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Text(info.sets.map { "\(WeightUnit.number($0.weight))×\($0.reps)" }.joined(separator: "  "))
+                    .appFont(12, weight: .medium, design: .monospaced)
                     .foregroundStyle(AppStyle.Colors.textSecondary)
-                Text("·")
-                    .foregroundStyle(AppStyle.Colors.textTertiary)
-                    .font(.system(size: 12))
-                Text(info.sets.map { s in
-                    let w = s.weight.truncatingRemainder(dividingBy: 1) == 0
-                        ? String(format: "%.0f", s.weight)
-                        : String(format: "%.1f", s.weight)
-                    return "\(w)×\(s.reps)"
-                }.joined(separator: "  "))
-                    .font(AppStyle.Typography.mono(12, weight: .medium))
-                    .foregroundStyle(AppStyle.Colors.textSecondary)
-                    .lineLimit(1)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 1)
                     .truncationMode(.tail)
-                Spacer(minLength: 0)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 overloadBadge(lastWeight: info.sets.first?.weight)
+                    .fixedSize()
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 9)
@@ -191,27 +218,28 @@ struct ExerciseTrackingView: View {
                     .stroke(AppStyle.Colors.border, lineWidth: 1)
             )
             .transition(.opacity.combined(with: .move(edge: .top)))
-            .animation(.easeInOut(duration: 0.2), value: weight)
+            .animation(.easeInOut(duration: 0.2), value: selectedWeight)
         }
     }
 
     @ViewBuilder
     private func overloadBadge(lastWeight: Double?) -> some View {
-        if let lastWeight, lastWeight > 0, weight > 0, editingSet == nil {
+        let weight = selectedWeight
+        if let lastWeight, lastWeight > 0, weight > 0, !selectedRowIsLogged {
             let delta = weight - lastWeight
             let isUp = delta > 0.001
             let isDown = delta < -0.001
             let label = isUp
                 ? "+\(userUnit.formatted(abs(delta)))"
-                : isDown ? "−\(userUnit.formatted(abs(delta)))" : "="
+                : isDown ? "−\(userUnit.formatted(abs(delta)))" : "Same"
             let color: Color = isUp ? AppStyle.Colors.success : isDown ? AppStyle.Colors.error : AppStyle.Colors.textTertiary
             let icon = isUp ? "arrow.up" : isDown ? "arrow.down" : "equal"
 
             HStack(spacing: 3) {
                 Image(systemName: icon)
-                    .font(.system(size: 9, weight: .bold))
+                    .appFont(9, weight: .bold)
                 Text(label)
-                    .font(.system(size: 11, weight: .bold))
+                    .appFont(11, weight: .bold)
             }
             .foregroundStyle(color)
             .padding(.horizontal, 7)
@@ -243,194 +271,112 @@ struct ExerciseTrackingView: View {
             HStack {
                 Text("Sets — \(completedSets.count)/\(targetSets)")
                     .sectionHeader()
-                if editingSet != nil {
-                    Spacer()
-                    Button("Cancel") { cancelEditing() }
-                        .font(.system(size: 14, weight: .medium))
-                        .foregroundStyle(AppStyle.Colors.textSecondary)
-                }
+                    .accessibilityIdentifier("setsHeader")
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.bottom, 10)
 
-            SetsListCard(rowCount: targetSets, rowContent: { i in
-                let done = i < completedSets.count
-                let s = done ? completedSets[i] : nil
-                let isCurrent = i == completedSets.count && !allSetsComplete
-                let isEditingThisRow = editingSet != nil && editingSet?.id == s?.id
-
-                Group {
-                    if isCurrent {
-                        if isCurrentRowEditing {
-                            inputRow(index: i)
-                        } else {
-                            currentSetDisplayRow(index: i)
-                                .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                                    deleteSwipeButton { deleteExtraRow() }
-                                }
-                        }
-                    } else if isEditingThisRow {
-                        inputRow(index: i)
-                    } else if done {
-                        Button { beginEditing(s!) } label: {
-                            completedRow(index: i, set: s!)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier("completedSetRow")
-                        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                            deleteSwipeButton { deleteSet(s!) }
-                        }
-                    } else {
-                        futureRow(index: i)
-                            .accessibilityElement(children: .combine)
-                            .accessibilityIdentifier("futureSetRow")
-                            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                                deleteSwipeButton { deleteExtraRow() }
-                            }
-                    }
-                }
+            SetsListCard(rowCount: targetSets, unit: userUnit, rowContent: { i in
+                setRow(i)
             }, onAddSet: {
                 extraSets += 1
             })
         }
     }
 
-    // MARK: - Set Index Badge
+    // MARK: - Rows
 
-    // Plain number for not-yet-completed/current/editing rows; a green checkmark badge
-    // overlays the number (not a replacement) once a set is completed — no reserved trailing
-    // column needed for completion state.
-    private func indexBadge(_ index: Int, color: Color, filled: Bool = false) -> some View {
-        Text("\(index + 1)")
-            .font(.system(size: 14, weight: .bold))
-            .foregroundStyle(filled ? .white : color)
-            .frame(width: 28, height: 28)
-            .background {
-                if filled {
-                    Circle().fill(AppStyle.Colors.success)
-                }
+    /// Row `i` of the sets table, in whichever state it's in: being edited, logged, the row
+    /// Log Set will log next, or another row not logged yet. Every row can be tapped to edit.
+    @ViewBuilder
+    private func setRow(_ i: Int) -> some View {
+        let logged = loggedByRow[i]
+
+        if editingRow == i {
+            SetsListRow(
+                index: i, badge: .current, unit: userUnit,
+                weight: .field(logged.map(weightBinding) ?? draftBinding(i, \.weight)),
+                reps: .field(logged.map(repsBinding) ?? draftBinding(i, \.reps)),
+                focus: $focusedField, weightID: "setWeightInput", repsID: "setRepsInput"
+            )
+            .background(AppStyle.Colors.brand.opacity(0.05))
+        } else if let s = logged {
+            // A Button here never fires inside the List, so use a tap gesture.
+            SetsListRow(
+                index: i, badge: .done, unit: userUnit,
+                weight: .plain(s.weight(in: userUnit)), reps: .plain(Double(s.reps))
+            )
+            .contentShape(Rectangle())
+            .onTapGesture { beginEditing(i, .weight) }
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { beginEditing(i, .weight) }
+            .accessibilityIdentifier("completedSetRow")
+            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                deleteSwipeButton { unlog(s, row: i) }
             }
-            .frame(width: 32, alignment: .leading)
-    }
-
-    // MARK: - Row Types
-
-    private func completedRow(index: Int, set: ExerciseSet) -> some View {
-        HStack {
-            indexBadge(index, color: AppStyle.Colors.text, filled: true)
-
-            Text(userUnit.display(set.weight, storedIn: set.storedWeightUnit))
-                .font(.system(size: 15, weight: .medium))
-                .foregroundStyle(AppStyle.Colors.text)
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-            Text("\(set.reps)")
-                .font(.system(size: 15, weight: .medium))
-                .foregroundStyle(AppStyle.Colors.text)
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .padding(.horizontal, 16)
-        .frame(height: SetsListRowMetrics.height)
-    }
-
-    private func inputRow(index: Int) -> some View {
-        HStack(spacing: 8) {
-            indexBadge(index, color: AppStyle.Colors.brand)
-
-            // Weight input
-            TextField("0", value: $weight, format: .number)
-                .keyboardType(.decimalPad)
-                .frame(maxWidth: .infinity)
-                .setValueFieldStyle()
-                .accessibilityIdentifier("setWeightInput")
-
-            // Reps input
-            TextField("0", value: $reps, format: .number)
-                .keyboardType(.numberPad)
-                .frame(maxWidth: .infinity)
-                .setValueFieldStyle()
-                .accessibilityIdentifier("setRepsInput")
-        }
-        .padding(.horizontal, 16)
-        .frame(height: SetsListRowMetrics.height)
-        .background(AppStyle.Colors.brand.opacity(0.05))
-    }
-
-    private func futureRow(index: Int) -> some View {
-        let display = displayValues(forFutureSetIndex: index)
-        return HStack {
-            indexBadge(index, color: AppStyle.Colors.textTertiary)
-
-            Text(display.weight > 0 ? userUnit.formatted(display.weight) : "—")
-                .font(.system(size: 15, weight: .medium))
-                .foregroundStyle(AppStyle.Colors.textTertiary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-            Text(display.reps > 0 ? "\(display.reps)" : "—")
-                .font(.system(size: 15, weight: .medium))
-                .foregroundStyle(AppStyle.Colors.textTertiary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .padding(.horizontal, 16)
-        .frame(height: SetsListRowMetrics.height)
-    }
-
-    // Fill the gap between the current set and the next already-set future
-    // row: empty cells get the user's current input; cells with a planned
-    // value keep it and stop propagation for rows past them.
-    private func displayValues(forFutureSetIndex index: Int) -> (weight: Double, reps: Int) {
-        let planned = plannedValues(forSetIndex: index)
-        let firstFutureIndex = completedSets.count + 1
-
-        let weightGapBroken: Bool = {
-            guard index > firstFutureIndex else { return false }
-            for j in firstFutureIndex..<index where plannedValues(forSetIndex: j).weight > 0 {
-                return true
+        } else if i == selectedRow {
+            let v = values(forRow: i)
+            SetsListRow(
+                index: i, badge: .current, unit: userUnit,
+                weight: .boxed(v.weight, onTap: { beginEditing(i, .weight) }),
+                reps: .boxed(v.reps, onTap: { beginEditing(i, .reps) }),
+                weightID: "currentSetWeight", repsID: "currentSetReps"
+            )
+            .background(AppStyle.Colors.brand.opacity(0.04))
+            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                deleteSwipeButton { deleteExtraRow() }
             }
-            return false
-        }()
-
-        let repsGapBroken: Bool = {
-            guard index > firstFutureIndex else { return false }
-            for j in firstFutureIndex..<index where plannedValues(forSetIndex: j).reps > 0 {
-                return true
+        } else {
+            let v = values(forRow: i)
+            SetsListRow(
+                index: i, badge: .upcoming, unit: userUnit,
+                weight: .plain(v.weight, dimmed: true), reps: .plain(v.reps, dimmed: true)
+            )
+            .contentShape(Rectangle())
+            .onTapGesture { beginEditing(i, .weight) }
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { beginEditing(i, .weight) }
+            .accessibilityIdentifier("futureSetRow")
+            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                deleteSwipeButton { deleteExtraRow() }
             }
-            return false
-        }()
-
-        let weightDisplay = planned.weight > 0
-            ? planned.weight
-            : (weightGapBroken ? 0 : weight)
-
-        let repsDisplay = planned.reps > 0
-            ? planned.reps
-            : (repsGapBroken ? 0 : Int(reps))
-
-        return (weightDisplay, repsDisplay)
+        }
     }
 
-    private func currentSetDisplayRow(index: Int) -> some View {
-        HStack(spacing: 8) {
-            indexBadge(index, color: AppStyle.Colors.brand)
+    /// Row `i`'s values: its logged set's, what was typed into it, or a default. The default is
+    /// the template's plan for that set, else the row above's values (so typing into one row
+    /// carries down to the unplanned rows below it), else last session's first set.
+    private func values(forRow i: Int) -> SetValues {
+        if let s = loggedByRow[i] { return SetValues(weight: s.weight(in: userUnit), reps: Double(s.reps)) }
+        if let d = drafts[i] { return d }
+        let planned = plannedValues(forSetIndex: i)
+        let above: SetValues? = i > 0
+            ? values(forRow: i - 1)
+            : lastSession?.sets.first.map { SetValues(weight: $0.weight, reps: Double($0.reps)) }
+        return SetValues(
+            weight: planned.weight > 0 ? planned.weight : above?.weight ?? 0,
+            reps: planned.reps > 0 ? Double(planned.reps) : above?.reps ?? 10
+        )
+    }
 
-            Text(weight > 0 ? userUnit.formatted(weight) : "—")
-                .frame(maxWidth: .infinity)
-                .setValueFieldStyle()
-                .foregroundStyle(weight > 0 ? AppStyle.Colors.text : AppStyle.Colors.textTertiary)
-                .contentShape(Rectangle())
-                .onTapGesture { isCurrentRowEditing = true }
-                .accessibilityIdentifier("currentSetWeight")
+    /// A logged set's weight, edited in place.
+    private func weightBinding(_ s: ExerciseSet) -> Binding<Double> {
+        Binding(get: { s.weight(in: userUnit) }, set: { s.weight = $0; s.weightUnit = userUnit.rawValue })
+    }
 
-            Text("\(Int(reps))")
-                .frame(maxWidth: .infinity)
-                .setValueFieldStyle()
-                .contentShape(Rectangle())
-                .onTapGesture { isCurrentRowEditing = true }
-                .accessibilityIdentifier("currentSetReps")
-        }
-        .padding(.horizontal, 16)
-        .frame(height: SetsListRowMetrics.height)
-        .background(AppStyle.Colors.brand.opacity(0.04))
+    /// A logged set's reps, edited in place.
+    private func repsBinding(_ s: ExerciseSet) -> Binding<Double> {
+        Binding(get: { Double(s.reps) }, set: { s.reps = Int($0) })
+    }
+
+    /// A value of a row that isn't logged yet; typing into it saves a draft for that row.
+    private func draftBinding(_ i: Int, _ key: WritableKeyPath<SetValues, Double>) -> Binding<Double> {
+        Binding(
+            get: { values(forRow: i)[keyPath: key] },
+            set: { var v = values(forRow: i); v[keyPath: key] = $0; drafts[i] = v }
+        )
     }
 
     // MARK: - All Complete
@@ -438,10 +384,10 @@ struct ExerciseTrackingView: View {
     private var allCompleteBanner: some View {
         VStack(spacing: 8) {
             Text("All sets complete!")
-                .font(.system(size: 16, weight: .bold))
+                .appFont(16, weight: .bold)
                 .foregroundStyle(AppStyle.Colors.success)
             Text("Head back to continue your workout.")
-                .font(.system(size: 14))
+                .appFont(14)
                 .foregroundStyle(AppStyle.Colors.textSecondary)
         }
         .frame(maxWidth: .infinity)
@@ -458,25 +404,16 @@ struct ExerciseTrackingView: View {
 
     @ViewBuilder
     private var bottomButton: some View {
-        if let editing = editingSet {
+        if !allSetsComplete || editingRow != nil {
+            let enabled = selectedRowIsLogged || selectedWeight > 0
             Button {
-                saveEdit(editing)
+                logSelectedSet()
             } label: {
-                Text("Update Set \(editing.setNumber)")
-                    .font(.system(size: 16, weight: .bold))
+                Text("Log Set")
+                    .appFont(16, weight: .bold)
             }
-            .buttonStyle(PrimaryActionButtonStyle(color: AppStyle.Colors.brand))
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
-        } else if !allSetsComplete {
-            Button {
-                completeCurrentSet()
-            } label: {
-                Text("Log Set \(currentSetNumber)")
-                    .font(.system(size: 16, weight: .bold))
-            }
-            .buttonStyle(PrimaryActionButtonStyle(color: weight > 0 ? AppStyle.Colors.brand : AppStyle.Colors.surface3))
-            .disabled(weight <= 0)
+            .buttonStyle(PrimaryActionButtonStyle(color: enabled ? AppStyle.Colors.brand : AppStyle.Colors.surface3))
+            .disabled(!enabled)
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
         } else {
@@ -484,7 +421,7 @@ struct ExerciseTrackingView: View {
                 dismiss()
             } label: {
                 Text("Done")
-                    .font(.system(size: 16, weight: .bold))
+                    .appFont(16, weight: .bold)
             }
             .buttonStyle(PrimaryActionButtonStyle(color: AppStyle.Colors.success))
             .padding(.horizontal, 16)
@@ -494,52 +431,50 @@ struct ExerciseTrackingView: View {
 
     // MARK: - Editing
 
-    private func beginEditing(_ set: ExerciseSet) {
-        editingSet = set
-        editingOriginalWeight = set.weight
-        editingOriginalReps = set.reps
-        weight = set.weight
-        reps = Double(set.reps)
-    }
-
-    private func cancelEditing() {
-        editingSet = nil
-        if let lastSet = completedSets.last {
-            weight = lastSet.weight
-            reps = Double(lastSet.reps)
-        }
+    /// Opens row `i`'s fields with the keyboard on the tapped value.
+    private func beginEditing(_ i: Int, _ field: SetField) {
+        editingRow = i
+        focusedField = field
     }
 
     private func deleteExtraRow() {
-        guard targetSets > max(1, completedSets.count) else { return }
+        guard targetSets > max(1, completedSets.map(\.setNumber).max() ?? 0) else { return }
         extraSets -= 1
+        if let row = editingRow, row >= targetSets {
+            editingRow = nil
+            focusedField = nil
+        }
+        drafts = drafts.filter { $0.key < targetSets }
     }
 
-    private func deleteSet(_ set: ExerciseSet) {
+    /// Un-logs a set. Its row stays, holding the set's values, so the rows below keep their
+    /// numbers.
+    private func unlog(_ set: ExerciseSet, row i: Int) {
+        drafts[i] = SetValues(weight: set.weight(in: userUnit), reps: Double(set.reps))
+        if editingRow == i {
+            editingRow = nil
+            focusedField = nil
+        }
         completedExercise.sets.removeAll { $0 === set }
         modelContext.delete(set)
-        let remaining = completedSets.sorted { $0.setNumber < $1.setNumber }
-        for (i, s) in remaining.enumerated() {
-            s.setNumber = i + 1
-        }
-    }
-
-    private func saveEdit(_ set: ExerciseSet) {
-        set.weight = weight
-        set.weightUnit = userUnit.rawValue
-        set.reps = Int(reps)
-        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-        editingSet = nil
     }
 
     // MARK: - Actions
 
-    private func completeCurrentSet() {
-        let nextSetIndex = currentSetNumber  // 0-based index of the upcoming set after this one
+    /// Logs the selected row as complete. An already-logged row's edits were saved as they were
+    /// typed, so for one of those this just closes the keyboard, with no new rest timer.
+    private func logSelectedSet() {
+        guard let i = selectedRow else { return }
+        let alreadyLogged = loggedByRow[i] != nil
+        let v = values(forRow: i)
+        editingRow = nil
+        focusedField = nil
+        guard !alreadyLogged else { return }
+
         let newSet = ExerciseSet(
-            setNumber: currentSetNumber,
-            weight: weight,
-            reps: Int(reps),
+            setNumber: i + 1,
+            weight: v.weight,
+            reps: Int(v.reps),
             isCompleted: true,
             rpe: nil
         )
@@ -548,10 +483,9 @@ struct ExerciseTrackingView: View {
         newSet.completedExercise = completedExercise
         modelContext.insert(newSet)
         completedExercise.sets.append(newSet)
+        drafts[i] = nil
 
-        isCurrentRowEditing = false
-
-        if completedSets.count >= targetSets {
+        if allSetsComplete {
             UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
             clearRestTimer()
             onAllSetsComplete()
@@ -564,11 +498,6 @@ struct ExerciseTrackingView: View {
             restTimerEndDate = endDate
             showRestTimer = true
             UserDefaults.standard.set(endDate.timeIntervalSince1970, forKey: Self.restTimerKey)
-            let planned = plannedValues(forSetIndex: nextSetIndex)
-            if planned.weight > 0 {
-                weight = planned.weight
-                reps = Double(planned.reps)
-            }
         }
     }
 
@@ -600,10 +529,8 @@ struct ExerciseTrackingView: View {
                 .sorted { ($0.session?.startTime ?? .distantPast) > ($1.session?.startTime ?? .distantPast) }
 
             guard let last = previous.first, let date = last.session?.startTime else { return }
-            let sets = last.sets
-                .filter(\.isCompleted)
-                .sorted { $0.setNumber < $1.setNumber }
-                .map { (weight: $0.storedWeightUnit.convert($0.weight, to: userUnit), reps: $0.reps) }
+            let sets = last.loggedSets
+                .map { (weight: $0.weight(in: userUnit), reps: $0.reps) }
             guard !sets.isEmpty else { return }
             lastSession = (date: date, sets: sets)
         } catch {}
@@ -621,21 +548,6 @@ struct ExerciseTrackingView: View {
                 showRestTimer = true
             } else {
                 UserDefaults.standard.removeObject(forKey: Self.restTimerKey)
-            }
-        }
-
-        // Pre-fill: current session's last set > template plan > last session
-        if let lastSet = completedSets.last {
-            weight = lastSet.weight
-            reps = Double(lastSet.reps)
-        } else {
-            let planned = plannedValues(forSetIndex: 0)
-            if planned.weight > 0 {
-                weight = planned.weight
-                reps = Double(planned.reps)
-            } else if let firstSet = lastSession?.sets.first {
-                weight = firstSet.weight
-                reps = Double(firstSet.reps)
             }
         }
     }

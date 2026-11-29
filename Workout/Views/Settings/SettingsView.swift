@@ -12,7 +12,6 @@ import SwiftData
 struct SettingsView: View {
     @Query private var allSettings: [UserSettings]
     @Environment(\.modelContext) private var modelContext
-    @Environment(ThemeManager.self) private var themeManager
 
     private var settings: UserSettings {
         if let existing = allSettings.first { return existing }
@@ -27,56 +26,15 @@ struct SettingsView: View {
                 // Header
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Preferences")
-                        .font(.system(size: 13, weight: .medium))
+                        .appFont(13, weight: .medium)
                         .foregroundStyle(AppStyle.Colors.textTertiary)
                         .textCase(.uppercase)
                         .tracking(0.6)
                     Text("Settings")
-                        .font(.system(size: 26, weight: .heavy))
+                        .appFont(26, weight: .heavy)
                         .foregroundStyle(AppStyle.Colors.text)
                 }
                 .padding(.bottom, 20)
-
-                // Appearance
-                settingsSection("Appearance") {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("Accent Color")
-                            .font(.system(size: 16))
-                            .foregroundStyle(AppStyle.Colors.text)
-
-                        HStack(spacing: 12) {
-                            ForEach(AppStyle.AccentTheme.allCases, id: \.rawValue) { theme in
-                                Button {
-                                    withAnimation(.easeInOut(duration: 0.25)) {
-                                        themeManager.accentTheme = theme
-                                    }
-                                } label: {
-                                    VStack(spacing: 6) {
-                                        Circle()
-                                            .fill(theme.color)
-                                            .frame(width: 36, height: 36)
-                                            .overlay(
-                                                Circle()
-                                                    .stroke(themeManager.accentTheme == theme ? Color.white.opacity(0.5) : Color.clear, lineWidth: 2)
-                                            )
-                                            .overlay(
-                                                themeManager.accentTheme == theme ?
-                                                Image(systemName: "checkmark")
-                                                    .font(.system(size: 15, weight: .bold))
-                                                    .foregroundStyle(.white) : nil
-                                            )
-                                        Text(theme.name)
-                                            .font(.system(size: 11, weight: .medium))
-                                            .foregroundStyle(themeManager.accentTheme == theme ? AppStyle.Colors.text : AppStyle.Colors.textTertiary)
-                                    }
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 13)
-                }
 
                 // Units
                 settingsSection("Units") {
@@ -97,7 +55,7 @@ struct SettingsView: View {
                     NavigationLink {
                         PlateSetupView(settings: settings)
                     } label: {
-                        settingRowWithChevron(
+                        SettingsRow(
                             label: "Plate Setup",
                             value: "\(settings.unit == .kg ? settings.availablePlatesKg.count : settings.availablePlatesLbs.count) plates"
                         )
@@ -117,12 +75,12 @@ struct SettingsView: View {
                             ))
                             .frame(width: 100)
                         }
-                        .font(.system(size: 16))
+                        .appFont(16)
                         .foregroundStyle(AppStyle.Colors.text)
                         .padding(.horizontal, 16)
                         .padding(.vertical, 5)
                         Text("Timer duration after completing a set")
-                            .font(.system(size: 13))
+                            .appFont(13)
                             .foregroundStyle(AppStyle.Colors.textTertiary)
                             .padding(.horizontal, 16)
                             .padding(.bottom, 8)
@@ -134,7 +92,7 @@ struct SettingsView: View {
                     NavigationLink {
                         NotificationSettingsView()
                     } label: {
-                        settingRowWithChevron(label: "Workout Reminders", value: settings.notificationsEnabled ? "On" : "Off")
+                        SettingsRow(label: "Workout Reminders", value: settings.notificationsEnabled ? "On" : "Off")
                     }
                     .buttonStyle(.plain)
                 }
@@ -144,26 +102,26 @@ struct SettingsView: View {
                     NavigationLink {
                         DataManagementView()
                     } label: {
-                        settingRowWithChevron(label: "Export & Import", value: nil)
+                        SettingsRow(label: "Export & Import", value: nil)
                     }
                     .buttonStyle(.plain)
                 }
 
                 // About
                 settingsSection("About") {
-                    settingRow(label: "Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0")
+                    SettingsRow(label: "Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0", showsChevron: false)
                     sectionDivider
-                    settingRow(label: "Build", value: Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "1")
+                    SettingsRow(label: "Build", value: Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "1", showsChevron: false)
                 }
 
                 // Acknowledgements
                 settingsSection("Acknowledgements") {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("Body diagram muscle illustrations adapted from Wikimedia Commons.")
-                            .font(.system(size: 14))
+                            .appFont(14)
                             .foregroundStyle(AppStyle.Colors.textSecondary)
                         Text("By Termininja — CC BY-SA 3.0")
-                            .font(.system(size: 13))
+                            .appFont(13)
                             .foregroundStyle(AppStyle.Colors.textTertiary)
                     }
                     .padding(.horizontal, 16)
@@ -202,43 +160,11 @@ struct SettingsView: View {
             picker()
                 .tint(AppStyle.Colors.textSecondary)
         }
-        .font(.system(size: 16))
+        .appFont(16)
         .foregroundStyle(AppStyle.Colors.text)
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
         .padding(.horizontal, 16)
         .padding(.vertical, 5)
-    }
-
-    private func settingRow(label: String, value: String) -> some View {
-        HStack {
-            Text(label)
-                .font(.system(size: 16))
-                .foregroundStyle(AppStyle.Colors.text)
-            Spacer()
-            Text(value)
-                .font(.system(size: 15))
-                .foregroundStyle(AppStyle.Colors.textSecondary)
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 13)
-    }
-
-    private func settingRowWithChevron(label: String, value: String?) -> some View {
-        HStack {
-            Text(label)
-                .font(.system(size: 16))
-                .foregroundStyle(AppStyle.Colors.text)
-            Spacer()
-            if let value {
-                Text(value)
-                    .font(.system(size: 15))
-                    .foregroundStyle(AppStyle.Colors.textSecondary)
-            }
-            Image(systemName: "chevron.right")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(AppStyle.Colors.textTertiary)
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 13)
     }
 
     private var sectionDivider: some View {

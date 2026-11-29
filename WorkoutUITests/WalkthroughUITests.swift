@@ -75,22 +75,6 @@ final class WalkthroughUITests: XCTestCase {
         tour()
     }
 
-    /// Every screen in each non-default accent colour, then back to the default.
-    @MainActor
-    func test3_AccentColours() throws {
-        pass = "accents"
-        launch()
-        quickWorkout()
-        for accent in ["Carbon", "Pulse"] {
-            section = "Accent \(accent)"
-            tab("Settings")
-            tap(app.buttons, accent, "\(accent) accent swatch")
-            tour(skipWorkout: true, label: accent)
-        }
-        tab("Settings")
-        tap(app.buttons, "Forge", "Forge accent swatch")
-    }
-
     // MARK: - Journey sections
 
     private func freshInstall() {
@@ -195,11 +179,12 @@ final class WalkthroughUITests: XCTestCase {
         snap("Edit Template")
         tap(app.navigationBars["Edit Template"].buttons["Cancel"], "Cancel Edit Template")
 
-        tap(app.navigationBars["Manage Templates"].buttons["Cancel"], "Cancel in Manage Templates")
-        snap("After Manage Templates Cancel")
-        if app.navigationBars["Load Template"].exists {
-            tap(app.navigationBars["Load Template"].buttons["Cancel"], "Cancel Load Template sheet")
-        }
+        XCTAssertFalse(app.navigationBars["Manage Templates"].buttons["Cancel"].exists,
+                       "Manage Templates is pushed inside Load Template: Back only, no Cancel")
+        back()
+        expect(app.navigationBars["Load Template"], "Back returns to Load Template")
+        snap("Back from Manage Templates")
+        tap(app.navigationBars["Load Template"].buttons["Cancel"], "Cancel Load Template sheet")
         expect(app.buttons["Load Template"], "back on the blank plan")
     }
 
@@ -276,7 +261,7 @@ final class WalkthroughUITests: XCTestCase {
         snap("Plate calculator")
         tap(navButton("Done"), "Done in plate calculator")
 
-        tap(app.buttons, "Log Set 1", "Log Set 1")
+        tap(app.buttons, "Log Set", "Log Set")
         expect(app.buttons["Skip"], "rest timer after a set")
         snap("Rest timer", audit: false)   // an audit can outlast the 20 s rest
         tap(app.buttons, "+10s", "+10s")
@@ -284,7 +269,7 @@ final class WalkthroughUITests: XCTestCase {
         snap("Rest timer, adjusted", audit: false)
         skipRestIfShowing()
 
-        tap(app.buttons, "Log Set 2", "Log Set 2")
+        tap(app.buttons, "Log Set", "Log Set")
         let skip = app.buttons["Skip"]
         let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: skip)
         XCTAssertEqual(XCTWaiter().wait(for: [gone], timeout: 30), .completed, "20 s rest timer should run out by itself")
@@ -292,13 +277,16 @@ final class WalkthroughUITests: XCTestCase {
 
         let completed = app.buttons.matching(identifier: "completedSetRow")
         tap(completed.element(boundBy: 0), "completed set 1")
-        if expect(app.buttons["Update Set 1"], "tapping a completed set opens it for editing") {
-            snap("Editing set 1")
-            tap(app.buttons, "Cancel", "Cancel editing a set")
-            tap(completed.element(boundBy: 0), "completed set 1 again")
-            let w = app.textFields["setWeightInput"]
-            if expect(w, "weight input while editing") { clear(w); type(w, "62.5") }
-            tap(app.buttons, "Update Set 1", "Update Set 1")
+        // Edits save as typed: no Update/Cancel. Tapping outside the fields closes the keyboard.
+        let w = app.textFields["setWeightInput"]
+        if expect(w, "tapping a completed set opens its fields") {
+            expect(app.buttons["Log Set"], "Log Set stays above the keyboard while editing")
+            snap("Editing set 1, keyboard up")
+            clear(w); type(w, "62.5")
+            tap(app.staticTexts["setsHeader"], "tap outside the fields")
+            let closed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: app.keyboards.firstMatch)
+            XCTAssertEqual(XCTWaiter().wait(for: [closed], timeout: 3), .completed, "tapping outside closes the keyboard")
+            XCTAssertTrue(completed.element(boundBy: 0).label.contains("62.5"), "set 1 keeps the typed weight")
             snap("Set 1 updated")
         } else {
             snap("Tapping a completed set did nothing")
@@ -321,7 +309,7 @@ final class WalkthroughUITests: XCTestCase {
             clear(r); type(r, "8")
         }
         snap("Typing reps", audit: false)
-        tap(app.buttons, "Log Set 3", "Log Set 3")
+        tap(app.buttons, "Log Set", "Log Set")
         expect(app.staticTexts["All sets complete!"], "all-complete banner")
         snap("All sets complete")
         tap(app.buttons, "Done", "Done after all sets")
@@ -330,12 +318,12 @@ final class WalkthroughUITests: XCTestCase {
         // Exercise 2: no planned weight, so Log Set starts disabled.
         tap(rows.element(boundBy: 1), "second exercise row")
         snap("Tracking, no planned weight")
-        assertEnabled(app.buttons["Log Set 1"], false, "Log Set at 0 weight")
+        assertEnabled(app.buttons["Log Set"], false, "Log Set at 0 weight")
         assertEnabled(app.buttons["plateCalculatorButton"], false, "plate calculator at 0 weight")
         tap(app.staticTexts, "currentSetWeight", "current set weight cell")
         let w2 = app.textFields["setWeightInput"]
         if expect(w2, "weight input") { clear(w2); type(w2, "20") }
-        tap(app.buttons, "Log Set 1", "Log Set 1 on second exercise")
+        tap(app.buttons, "Log Set", "Log Set 1 on second exercise")
         skipRestIfShowing()
         back()
         snap("Active workout, partly done")
@@ -362,6 +350,8 @@ final class WalkthroughUITests: XCTestCase {
         }
         let saved = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: app.staticTexts["Workout Complete!"])
         _ = XCTWaiter().wait(for: [saved], timeout: 15)
+        expect(app.staticTexts["doneTodayMessage"], "Workout tab says today's workout is done")
+        XCTAssertFalse(app.buttons["Start Workout"].exists, "today's plan must not reload after saving")
         snap("Workout tab after saving")
     }
 
@@ -435,7 +425,11 @@ final class WalkthroughUITests: XCTestCase {
         snap("Exercise detail")
         swipeUpAndSnap("Exercise detail, scrolled")
         tap(app.buttons, "+ Add to Template", "+ Add to Template")
-        snap("After + Add to Template")
+        expect(app.navigationBars["Add to Template"], "Add to Template sheet")
+        snap("Add to Template sheet")
+        tap(app.staticTexts, Self.templateName, "template in Add to Template sheet")
+        expect(app.staticTexts["addedToTemplateConfirmation"], "confirmation after adding to a template")
+        snap("Added to template", audit: false)   // the confirmation fades after 2 s
         tap(app.buttons, "exerciseHistoryButton", "exercise history button")
         snap("Exercise history, with data")
         back(); back()
@@ -454,12 +448,6 @@ final class WalkthroughUITests: XCTestCase {
     private func settings() {
         section = "Settings"
         tab("Settings")
-        for accent in ["Carbon", "Pulse"] {
-            tap(app.buttons, accent, "\(accent) accent")
-            snap("Settings, \(accent) accent")
-        }
-        tap(app.buttons, "Forge", "Forge accent")
-
         let unit = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Kilograms' OR label CONTAINS 'Pounds'")).firstMatch
         let wasKg = unit.waitForExistence(timeout: 5) && unit.label.contains("Kilograms")
         tap(unit, "Weight Unit picker")
@@ -525,7 +513,7 @@ final class WalkthroughUITests: XCTestCase {
         tap(app.buttons, "plateCalculatorButton", "plate calculator")
         snap("Plate calculator, other unit")
         tap(navButton("Done"), "Done in plate calculator")
-        tap(app.buttons, "Log Set 1", "Log Set 1")
+        tap(app.buttons, "Log Set", "Log Set")
         skipRestIfShowing()
         back()
         tap(app.buttons, "Finish Workout", "Finish Workout")
@@ -565,92 +553,89 @@ final class WalkthroughUITests: XCTestCase {
 
     // MARK: - Tour (read-only revisit of every screen, for appearance passes)
 
-    private func tour(skipWorkout: Bool = false, label: String? = nil) {
-        if !skipWorkout { quickWorkout() }
-        let p = label.map { "\($0) · " } ?? ""
-        section = label ?? "Tour"
+    private func tour() {
+        quickWorkout()
+        section = "Tour"
 
         tab("Workout")
-        snap("\(p)Workout tab")
+        snap("Workout tab")
         tap(app.buttons, "Templates", "Templates")
-        snap("\(p)Load Template sheet")
+        snap("Load Template sheet")
         tap(app.buttons, "Manage Templates", "Manage Templates")
         tap(rowButton("Push Day A"), "Push Day A")
-        snap("\(p)Edit Template")
+        snap("Edit Template")
         tap(app.staticTexts, Self.bench, "bench row")
-        snap("\(p)Template exercise editor")
-        swipeUpAndSnap("\(p)Template exercise editor, scrolled")
+        snap("Template exercise editor")
+        swipeUpAndSnap("Template exercise editor, scrolled")
         tap(navButton("Cancel"), "Cancel set editor")
         tap(app.navigationBars["Edit Template"].buttons["Cancel"], "Cancel Edit Template")
-        tap(app.navigationBars["Manage Templates"].buttons["Cancel"], "Cancel Manage")
-        if app.navigationBars["Load Template"].exists {
-            tap(app.navigationBars["Load Template"].buttons["Cancel"], "Cancel Load")
-        }
+        back()
+        tap(app.navigationBars["Load Template"].buttons["Cancel"], "Cancel Load")
         tap(app.buttons, "Workout Settings", "Workout Settings")
-        snap("\(p)Workout Settings")
+        snap("Workout Settings")
         tap(app.staticTexts, "Weekly Schedule", "Weekly Schedule")
-        snap("\(p)Weekly Schedule")
+        snap("Weekly Schedule")
         back(); back()
 
         if !app.buttons["Start Workout"].exists { loadTemplate("Push Day A") }
         tap(app.buttons, "Start Workout", "Start Workout")
-        snap("\(p)Active workout")
+        snap("Active workout")
         tap(app.buttons.matching(identifier: "activeWorkoutExerciseRow").element(boundBy: 0), "first exercise")
-        snap("\(p)Tracking")
-        tap(app.buttons, "Log Set 1", "Log Set 1")
-        snap("\(p)Rest timer")
+        snap("Tracking")
+        tap(app.buttons, "Log Set", "Log Set")
+        snap("Rest timer")
         skipRestIfShowing()
         tap(app.buttons, "plateCalculatorButton", "plate calculator")
-        snap("\(p)Plate calculator")
+        snap("Plate calculator")
         tap(navButton("Done"), "Done")
         back()
         tap(app.buttons, "Minimize Workout", "Minimize")
-        snap("\(p)Mini bar")
+        snap("Mini bar")
         tap(app.buttons, "activeWorkoutMiniBar", "mini bar")
         tap(app.buttons, "Finish Workout", "Finish")
-        snap("\(p)Summary")
-        swipeUpAndSnap("\(p)Summary, scrolled")
+        snap("Summary")
+        swipeUpAndSnap("Summary, scrolled")
         tap(app.buttons, "Discard", "Discard")
         tap(app.buttons, "Discard Workout", "confirm discard")
 
         tab("Recovery")
-        snap("\(p)Recovery")
-        swipeUpAndSnap("\(p)Recovery, scrolled")
+        snap("Recovery")
+        swipeUpAndSnap("Recovery, scrolled")
         tab("History")
-        snap("\(p)History")
+        snap("History")
         tap(app.buttons["historySessionRow"].firstMatch, "history row")
-        snap("\(p)History detail")
+        snap("History detail")
         back()
         tap(app.buttons, "progressButton", "Progress")
-        snap("\(p)Progress")
-        swipeUpAndSnap("\(p)Progress, scrolled")
-        swipeUpAndSnap("\(p)Progress, bottom")
+        snap("Progress")
+        swipeUpAndSnap("Progress, scrolled")
+        swipeUpAndSnap("Progress, bottom")
         back()
         tab("Exercises")
-        snap("\(p)Exercise library")
+        snap("Exercise library")
         let search = app.textFields["Search exercises..."]
         tap(search, "search")
         type(search, Self.bench)
         dismissKeyboard()
         tap(app.staticTexts, Self.bench, "bench")
-        snap("\(p)Exercise detail")
-        swipeUpAndSnap("\(p)Exercise detail, scrolled")
+        snap("Exercise detail")
+        swipeUpAndSnap("Exercise detail, scrolled")
         tap(app.buttons, "exerciseHistoryButton", "exercise history")
-        snap("\(p)Exercise history")
+        snap("Exercise history")
         back(); back()
         clear(search)
         dismissKeyboard()
         tab("Settings")
-        snap("\(p)Settings")
-        swipeUpAndSnap("\(p)Settings, scrolled")
+        snap("Settings")
+        swipeUpAndSnap("Settings, scrolled")
         tap(app.staticTexts, "Plate Setup", "Plate Setup")
-        snap("\(p)Plate Setup")
+        snap("Plate Setup")
         back()
         tap(app.staticTexts, "Workout Reminders", "Notifications")
-        snap("\(p)Notifications")
+        snap("Notifications")
         back()
         tap(app.staticTexts, "Export & Import", "Export & Import")
-        snap("\(p)Data Management")
+        snap("Data Management")
         back()
         app.swipeDown()
     }
@@ -663,7 +648,7 @@ final class WalkthroughUITests: XCTestCase {
         if !app.buttons["Start Workout"].exists { loadTemplate("Push Day A") }
         tap(app.buttons, "Start Workout", "Start Workout")
         tap(app.buttons.matching(identifier: "activeWorkoutExerciseRow").element(boundBy: 0), "first exercise")
-        tap(app.buttons, "Log Set 1", "Log Set 1")
+        tap(app.buttons, "Log Set", "Log Set")
         skipRestIfShowing()
         back()
         tap(app.buttons, "Finish Workout", "Finish")
@@ -771,6 +756,11 @@ final class WalkthroughUITests: XCTestCase {
         if !button.exists || !button.isHittable {
             app.swipeDown()
             app.swipeDown()
+        }
+        // Still minimised (e.g. already scrolled to the top, or on a pushed screen): the tab bar
+        // shrinks to one bubble showing the current tab, and tapping that bubble expands it.
+        if !button.isHittable, let bubble = app.tabBars.buttons.allElementsBoundByIndex.first(where: \.isHittable) {
+            bubble.tap()
         }
         guard expect(button, "\(name) tab") else { return }
         button.tap()

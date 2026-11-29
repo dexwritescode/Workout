@@ -30,6 +30,10 @@ struct TemplatePickerView: View {
     /// used for an assignment flow at all.
     var onClear: (() -> Void)? = nil
 
+    /// True when pushed onto a caller's NavigationStack (Manage Templates inside the Load
+    /// Template sheet): no stack of its own, and Back instead of Cancel.
+    var embedded: Bool = false
+
     /// Pick mode when provided (tapping a row selects and dismisses); Manage mode when nil
     /// (tapping a row opens the template for editing). Declared last so trailing-closure call
     /// sites (`TemplatePickerView { template in ... }`) keep working.
@@ -41,92 +45,100 @@ struct TemplatePickerView: View {
     @State private var showDeleteAlert = false
 
     var body: some View {
-        NavigationStack {
-            List {
-                if let onClear {
-                    Button(role: .destructive) {
-                        onClear()
-                        dismiss()
-                    } label: {
-                        Label("Clear Assignment", systemImage: "xmark.circle")
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(AppStyle.Colors.error)
-                    }
+        if embedded {
+            content
+        } else {
+            NavigationStack { content }
+        }
+    }
+
+    private var content: some View {
+        List {
+            if let onClear {
+                Button(role: .destructive) {
+                    onClear()
+                    dismiss()
+                } label: {
+                    Label("Clear Assignment", systemImage: "xmark.circle")
+                        .appFont(15, weight: .semibold)
+                        .foregroundStyle(AppStyle.Colors.error)
+                }
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+                .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 8, trailing: 16))
+            }
+
+            if templates.isEmpty {
+                emptyState
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
-                    .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 8, trailing: 16))
-                }
-
-                if templates.isEmpty {
-                    emptyState
+                    .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+            } else {
+                ForEach(templates) { template in
+                    templateRowLink(template)
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
-                        .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
-                } else {
-                    ForEach(templates) { template in
-                        templateRowLink(template)
-                            .listRowBackground(Color.clear)
-                            .listRowSeparator(.hidden)
-                            .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 8, trailing: 16))
-                            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                                Button(role: .destructive) {
-                                    templateToDelete = template
-                                    showDeleteAlert = true
-                                } label: {
-                                    Label("Delete", systemImage: "trash")
-                                }
-                                .tint(.red)
-                                // Manage mode (onSelect == nil) already opens the editor on tap,
-                                // so an Edit swipe action there would be a redundant second path
-                                // to the same screen. Pick mode has no other route to edit.
-                                if onSelect != nil {
-                                    Button {
-                                        templateToEdit = template
-                                    } label: {
-                                        Label("Edit", systemImage: "pencil")
-                                    }
-                                    .tint(AppStyle.Colors.brand)
-                                }
+                        .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 8, trailing: 16))
+                        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                            Button(role: .destructive) {
+                                templateToDelete = template
+                                showDeleteAlert = true
+                            } label: {
+                                Label("Delete", systemImage: "trash")
                             }
-                    }
+                            .tint(.red)
+                            // Manage mode (onSelect == nil) already opens the editor on tap,
+                            // so an Edit swipe action there would be a redundant second path
+                            // to the same screen. Pick mode has no other route to edit.
+                            if onSelect != nil {
+                                Button {
+                                    templateToEdit = template
+                                } label: {
+                                    Label("Edit", systemImage: "pencil")
+                                }
+                                .tint(AppStyle.Colors.brand)
+                            }
+                        }
                 }
             }
-            .listStyle(.plain)
-            .scrollContentBackground(.hidden)
-            .background(AppStyle.Colors.background)
-            .navigationTitle(onSelect == nil ? "Manage Templates" : pickTitle)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .primaryAction) {
-                    Button {
-                        showCreateTemplate = true
-                    } label: {
-                        Image(systemName: "plus")
-                    }
-                    .accessibilityLabel("Add Template")
+        }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .background(AppStyle.Colors.background)
+        .navigationTitle(onSelect == nil ? "Manage Templates" : pickTitle)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button {
+                    showCreateTemplate = true
+                } label: {
+                    Image(systemName: "plus")
                 }
+                .accessibilityLabel("Add Template")
+            }
+            if !embedded {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
                         .foregroundStyle(AppStyle.Colors.textSecondary)
                 }
             }
-            .sheet(isPresented: $showCreateTemplate) {
-                TemplateEditorView()
-            }
-            .sheet(item: $templateToEdit) { template in
-                TemplateEditorView(template: template)
-            }
-            .alert("Delete \"\(templateToDelete?.name ?? "")\"?", isPresented: $showDeleteAlert) {
-                Button("Delete", role: .destructive) {
-                    if let t = templateToDelete {
-                        modelContext.delete(t)
-                        templateToDelete = nil
-                    }
+        }
+        .sheet(isPresented: $showCreateTemplate) {
+            TemplateEditorView()
+        }
+        .sheet(item: $templateToEdit) { template in
+            TemplateEditorView(template: template)
+        }
+        .alert("Delete \"\(templateToDelete?.name ?? "")\"?", isPresented: $showDeleteAlert) {
+            Button("Delete", role: .destructive) {
+                if let t = templateToDelete {
+                    modelContext.delete(t)
+                    templateToDelete = nil
                 }
-                Button("Cancel", role: .cancel) { templateToDelete = nil }
-            } message: {
-                Text("This cannot be undone.")
             }
+            Button("Cancel", role: .cancel) { templateToDelete = nil }
+        } message: {
+            Text("This cannot be undone.")
         }
     }
 
@@ -161,13 +173,13 @@ struct TemplatePickerView: View {
     private var emptyState: some View {
         VStack(spacing: 12) {
             Image(systemName: "figure.strengthtraining.traditional")
-                .font(.system(size: 40))
+                .appFont(40)
                 .foregroundStyle(AppStyle.Colors.textTertiary)
             Text("No Templates Yet")
-                .font(.system(size: 16, weight: .semibold))
+                .appFont(16, weight: .semibold)
                 .foregroundStyle(AppStyle.Colors.text)
             Text("Tap + to create your first workout template")
-                .font(.system(size: 14))
+                .appFont(14)
                 .foregroundStyle(AppStyle.Colors.textSecondary)
                 .multilineTextAlignment(.center)
         }

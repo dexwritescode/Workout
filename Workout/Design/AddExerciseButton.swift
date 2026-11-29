@@ -17,7 +17,7 @@ struct AddExerciseButton: View {
         Button(action: action) {
             HStack {
                 Label("Add Exercise", systemImage: "plus.circle.fill")
-                    .font(.system(size: 14, weight: .semibold))
+                    .appFont(14, weight: .semibold)
                     .foregroundStyle(AppStyle.Colors.brand)
                 Spacer()
             }

@@ -33,12 +33,12 @@ struct DataManagementView: View {
                 // Header
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Backup")
-                        .font(.system(size: 13, weight: .medium))
+                        .appFont(13, weight: .medium)
                         .foregroundStyle(AppStyle.Colors.textTertiary)
                         .textCase(.uppercase)
                         .tracking(0.6)
                     Text("Data Management")
-                        .font(.system(size: 26, weight: .heavy))
+                        .appFont(26, weight: .heavy)
                         .foregroundStyle(AppStyle.Colors.text)
                 }
                 .padding(.bottom, 20)
@@ -50,10 +50,10 @@ struct DataManagementView: View {
                     } label: {
                         HStack(spacing: 12) {
                             Image(systemName: "square.and.arrow.up")
-                                .font(.system(size: 16))
+                                .appFont(16)
                                 .foregroundStyle(AppStyle.Colors.brand)
                             Text("Export Workout Data")
-                                .font(.system(size: 16))
+                                .appFont(16)
                                 .foregroundStyle(AppStyle.Colors.text)
                             Spacer()
                         }
@@ -65,7 +65,7 @@ struct DataManagementView: View {
                 }
 
                 Text("Exports all \(sessions.count) completed workouts and settings as a JSON file.")
-                    .font(.system(size: 13))
+                    .appFont(13)
                     .foregroundStyle(AppStyle.Colors.textTertiary)
                     .padding(.horizontal, 4)
                     .padding(.top, -16)
@@ -78,10 +78,10 @@ struct DataManagementView: View {
                     } label: {
                         HStack(spacing: 12) {
                             Image(systemName: "square.and.arrow.down")
-                                .font(.system(size: 16))
+                                .appFont(16)
                                 .foregroundStyle(AppStyle.Colors.brand)
                             Text("Import from File")
-                                .font(.system(size: 16))
+                                .appFont(16)
                                 .foregroundStyle(AppStyle.Colors.text)
                             Spacer()
                         }
@@ -93,7 +93,7 @@ struct DataManagementView: View {
                 }
 
                 Text("Import a previously exported JSON file. Duplicate workouts will be skipped.")
-                    .font(.system(size: 13))
+                    .appFont(13)
                     .foregroundStyle(AppStyle.Colors.textTertiary)
                     .padding(.horizontal, 4)
                     .padding(.top, -16)
@@ -103,11 +103,11 @@ struct DataManagementView: View {
                 settingsSection("Current Data") {
                     HStack {
                         Text("Completed Workouts")
-                            .font(.system(size: 16))
+                            .appFont(16)
                             .foregroundStyle(AppStyle.Colors.text)
                         Spacer()
                         Text("\(sessions.count)")
-                            .font(.system(size: 15))
+                            .appFont(15)
                             .foregroundStyle(AppStyle.Colors.textSecondary)
                             .contentTransition(.numericText())
                     }
@@ -118,12 +118,12 @@ struct DataManagementView: View {
 
                     HStack {
                         Text("Total Sets Logged")
-                            .font(.system(size: 16))
+                            .appFont(16)
                             .foregroundStyle(AppStyle.Colors.text)
                         Spacer()
-                        let totalSets = sessions.flatMap { $0.completedExercises.flatMap { $0.sets.filter(\.isCompleted) } }.count
+                        let totalSets = sessions.reduce(0) { $0 + $1.loggedSets.count }
                         Text("\(totalSets)")
-                            .font(.system(size: 15))
+                            .appFont(15)
                             .foregroundStyle(AppStyle.Colors.textSecondary)
                             .contentTransition(.numericText())
                     }

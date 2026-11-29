@@ -12,6 +12,7 @@ import SwiftUI
 struct ActiveWorkoutMiniBar: View {
     @Environment(ActiveWorkoutCoordinator.self) private var coordinator
     @Environment(\.tabViewBottomAccessoryPlacement) private var placement
+    @ScaledMetric(relativeTo: .body) private var iconSize: CGFloat = 36
 
     var body: some View {
         Button {
@@ -20,6 +21,8 @@ struct ActiveWorkoutMiniBar: View {
             content
         }
         .buttonStyle(.plain)
+        // The tab bar accessory has a fixed system height; larger text would collide.
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .accessibilityIdentifier("activeWorkoutMiniBar")
     }
 
@@ -38,11 +41,11 @@ struct ActiveWorkoutMiniBar: View {
     private func inlineContent(viewModel: ActiveWorkoutViewModel, startTime: Date) -> some View {
         HStack(spacing: 10) {
             Image(systemName: "figure.strengthtraining.traditional")
-                .font(.system(size: 14, weight: .semibold))
+                .appFont(14, weight: .semibold)
                 .foregroundStyle(AppStyle.Colors.brand)
 
             Text(viewModel.sessionName)
-                .font(.system(size: 14, weight: .semibold))
+                .appFont(14, weight: .semibold)
                 .foregroundStyle(AppStyle.Colors.text)
                 .lineLimit(1)
 
@@ -50,7 +53,7 @@ struct ActiveWorkoutMiniBar: View {
 
             TimelineView(.periodic(from: .now, by: 1)) { context in
                 Text(ActiveWorkoutViewModel.formatDuration(context.date.timeIntervalSince(startTime)))
-                    .font(AppStyle.Typography.mono(13, weight: .medium))
+                    .appFont(13, weight: .medium, design: .monospaced)
                     .foregroundStyle(AppStyle.Colors.brand)
                     .contentTransition(.numericText())
                     .monospacedDigit()
@@ -63,20 +66,20 @@ struct ActiveWorkoutMiniBar: View {
     private func expandedContent(viewModel: ActiveWorkoutViewModel, startTime: Date) -> some View {
         HStack(spacing: 12) {
             Image(systemName: "figure.strengthtraining.traditional")
-                .font(.system(size: 18, weight: .semibold))
+                .appFont(18, weight: .semibold)
                 .foregroundStyle(AppStyle.Colors.brand)
-                .frame(width: 36, height: 36)
+                .frame(width: iconSize, height: iconSize)
                 .background(AppStyle.Colors.brand.opacity(0.12))
                 .clipShape(Circle())
 
             VStack(alignment: .leading, spacing: 1) {
                 Text(viewModel.sessionName)
-                    .font(.system(size: 15, weight: .semibold))
+                    .appFont(15, weight: .semibold)
                     .foregroundStyle(AppStyle.Colors.text)
                     .lineLimit(1)
 
                 currentExerciseLabel(viewModel: viewModel)
-                    .font(.system(size: 12))
+                    .appFont(12)
                     .foregroundStyle(AppStyle.Colors.textSecondary)
                     .lineLimit(1)
             }
@@ -85,14 +88,14 @@ struct ActiveWorkoutMiniBar: View {
 
             TimelineView(.periodic(from: .now, by: 1)) { context in
                 Text(ActiveWorkoutViewModel.formatDuration(context.date.timeIntervalSince(startTime)))
-                    .font(AppStyle.Typography.mono(15, weight: .semibold))
+                    .appFont(15, weight: .semibold, design: .monospaced)
                     .foregroundStyle(AppStyle.Colors.brand)
                     .contentTransition(.numericText())
                     .monospacedDigit()
             }
 
             Image(systemName: "chevron.up")
-                .font(.system(size: 13, weight: .semibold))
+                .appFont(13, weight: .semibold)
                 .foregroundStyle(AppStyle.Colors.textTertiary)
         }
         .padding(.horizontal, 14)

@@ -46,10 +46,10 @@ struct ExercisePickerView: View {
                     // Search bar
                     HStack(spacing: 10) {
                         Image(systemName: "magnifyingglass")
-                            .font(.system(size: 15))
+                            .appFont(15)
                             .foregroundStyle(AppStyle.Colors.textTertiary)
                         TextField("Search exercises", text: $searchText)
-                            .font(.system(size: 16))
+                            .appFont(16)
                             .foregroundStyle(AppStyle.Colors.text)
                     }
                     .padding(.horizontal, 14)
@@ -65,13 +65,13 @@ struct ExercisePickerView: View {
                     if filteredExercises.isEmpty {
                         VStack(spacing: 12) {
                             Image(systemName: "magnifyingglass")
-                                .font(.system(size: 32))
+                                .appFont(32)
                                 .foregroundStyle(AppStyle.Colors.textTertiary)
                             Text("No exercises found")
-                                .font(.system(size: 16, weight: .semibold))
+                                .appFont(16, weight: .semibold)
                                 .foregroundStyle(AppStyle.Colors.text)
                             Text("Try a different search term.")
-                                .font(.system(size: 14))
+                                .appFont(14)
                                 .foregroundStyle(AppStyle.Colors.textSecondary)
                         }
                         .frame(maxWidth: .infinity)
@@ -131,12 +131,12 @@ struct ExercisePickerView: View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(exercise.name)
-                    .font(.system(size: 15, weight: .semibold))
+                    .appFont(15, weight: .semibold)
                     .foregroundStyle(AppStyle.Colors.text)
 
                 HStack(spacing: 6) {
                     Text(exercise.difficulty.rawValue)
-                        .font(.system(size: 10, weight: .semibold))
+                        .appFont(10, weight: .semibold)
                         .foregroundStyle(AppStyle.difficultyColor(exercise.difficulty))
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
@@ -145,7 +145,7 @@ struct ExercisePickerView: View {
 
                     if exercise.requiresEquipment {
                         Text(exercise.equipmentDisplayString)
-                            .font(.system(size: 11))
+                            .appFont(11)
                             .foregroundStyle(AppStyle.Colors.textTertiary)
                             .lineLimit(1)
                     }
@@ -155,7 +155,7 @@ struct ExercisePickerView: View {
             Spacer()
 
             Image(systemName: "plus.circle.fill")
-                .font(.system(size: 20))
+                .appFont(20)
                 .foregroundStyle(AppStyle.Colors.brand)
         }
         .padding(.horizontal, 16)

@@ -33,15 +33,16 @@ struct WorkoutApp: App {
         }
     }()
 
-    @State private var themeManager = ThemeManager.shared
     @State private var activeWorkoutCoordinator = ActiveWorkoutCoordinator()
 
     var body: some Scene {
         WindowGroup {
             ContentView()
-                .environment(themeManager)
                 .environment(activeWorkoutCoordinator)
                 .preferredColorScheme(.dark)
+                // Text keeps scaling up to the third accessibility size. The two largest can't fit
+                // set tables and stat cards on a phone without breaking words mid-word.
+                .dynamicTypeSize(...DynamicTypeSize.accessibility3)
                 .onAppear {
                     let context = sharedModelContainer.mainContext
                     SeedDataService.seedIfNeeded(modelContext: context)

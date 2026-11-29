@@ -33,10 +33,12 @@ struct PrimaryActionButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 16, weight: .bold))
+            .appFont(16, weight: .bold)
             .foregroundStyle(.white)
-            .frame(maxWidth: .infinity)
-            .frame(height: 52)
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, minHeight: 52)
             .background(color)
             .clipShape(RoundedRectangle(cornerRadius: AppStyle.Radius.card))
             .shadow(color: color.opacity(0.35), radius: 12, y: 4)
@@ -54,10 +56,12 @@ struct SecondaryButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 14, weight: .semibold))
+            .appFont(14, weight: .semibold)
             .foregroundStyle(AppStyle.Colors.textSecondary)
-            .frame(maxWidth: .infinity)
-            .frame(height: 44)
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+            .padding(.vertical, 6)
+            .frame(maxWidth: .infinity, minHeight: 44)
             .background(Color.clear)
             .clipShape(RoundedRectangle(cornerRadius: AppStyle.Radius.card))
             .overlay(

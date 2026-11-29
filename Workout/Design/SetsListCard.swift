@@ -11,16 +11,44 @@
 
 import SwiftUI
 
-/// Single source of truth for the row height every set row must render at — in this card and in
-/// any caller's own row content — so the embedded List's swipe-to-delete button sizes identically
-/// across every row state and every screen that uses this component.
+/// Single source of truth for set-row sizes — in this card and in any caller's own row content —
+/// so the embedded List's swipe-to-delete button sizes identically across every row state and
+/// screen. Both scale with Dynamic Type; apply them with `.setsListRowHeight()` and
+/// `.setsListIndexColumn()`.
 enum SetsListRowMetrics {
     static let height: CGFloat = 60
+    static let indexColumnWidth: CGFloat = 32
+    /// Space between the set number and the value columns, in every row and the header.
+    static let columnSpacing: CGFloat = 8
+    /// Leading inset of a weight/reps value inside its column, boxed or plain, so values
+    /// (and the column headers) line up in every row state.
+    static let valueInset: CGFloat = 12
+    /// Point size of weight/reps values.
+    static let valueFontSize: CGFloat = 20
+}
+
+private struct SetsListRowHeight: ViewModifier {
+    @ScaledMetric(relativeTo: .body) private var height = SetsListRowMetrics.height
+    func body(content: Content) -> some View { content.frame(height: height) }
+}
+
+private struct SetsListIndexColumn: ViewModifier {
+    @ScaledMetric(relativeTo: .subheadline) private var width = SetsListRowMetrics.indexColumnWidth
+    func body(content: Content) -> some View { content.frame(width: width, alignment: .leading) }
+}
+
+extension View {
+    /// The set row's height, scaled with Dynamic Type.
+    func setsListRowHeight() -> some View { modifier(SetsListRowHeight()) }
+    /// The SET column's width, scaled with Dynamic Type.
+    func setsListIndexColumn() -> some View { modifier(SetsListIndexColumn()) }
 }
 
 struct SetsListCard<RowContent: View>: View {
     let rowCount: Int
-    var rowHeight: CGFloat = SetsListRowMetrics.height
+    /// Named in the WEIGHT header; the rows show bare numbers.
+    let unit: WeightUnit
+    @ScaledMetric(relativeTo: .body) private var rowHeight = SetsListRowMetrics.height
     @ViewBuilder let rowContent: (Int) -> RowContent
     let onAddSet: () -> Void
 
@@ -54,16 +82,20 @@ struct SetsListCard<RowContent: View>: View {
     }
 
     private var columnHeader: some View {
-        HStack {
+        HStack(spacing: SetsListRowMetrics.columnSpacing) {
             Text("SET")
-                .frame(width: 32, alignment: .leading)
-            Text("WEIGHT")
+                .setsListIndexColumn()
+            Text("WEIGHT (\(unit.abbreviation.uppercased()))")
+                .padding(.leading, SetsListRowMetrics.valueInset)
                 .frame(maxWidth: .infinity, alignment: .leading)
             Text("REPS")
+                .padding(.leading, SetsListRowMetrics.valueInset)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .font(.system(size: 11, weight: .semibold))
+        .appFont(11, weight: .semibold)
         .foregroundStyle(AppStyle.Colors.textTertiary)
+        .lineLimit(1)
+        .minimumScaleFactor(0.6)
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
         .overlay(alignment: .bottom) {
@@ -77,7 +109,7 @@ struct SetsListCard<RowContent: View>: View {
                 Image(systemName: "plus.circle")
                 Text("Add Set")
             }
-            .font(.system(size: 14, weight: .semibold))
+            .appFont(14, weight: .semibold)
             .foregroundStyle(AppStyle.Colors.brand)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 10)

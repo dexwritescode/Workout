@@ -57,12 +57,12 @@ struct ExerciseLibraryView: View {
                 HStack(alignment: .bottom) {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Library")
-                            .font(.system(size: 13, weight: .medium))
+                            .appFont(13, weight: .medium)
                             .foregroundStyle(AppStyle.Colors.textTertiary)
                             .textCase(.uppercase)
                             .tracking(0.6)
                         Text("Exercises")
-                            .font(.system(size: 26, weight: .heavy))
+                            .appFont(26, weight: .heavy)
                             .foregroundStyle(AppStyle.Colors.text)
                     }
 
@@ -76,15 +76,16 @@ struct ExerciseLibraryView: View {
                 // Search bar
                 HStack(spacing: 8) {
                     Image(systemName: "magnifyingglass")
-                        .font(.system(size: 16))
+                        .appFont(16)
                         .foregroundStyle(AppStyle.Colors.textTertiary)
 
                     TextField("Search exercises...", text: $searchText)
-                        .font(.system(size: 15))
+                        .appFont(15)
                         .foregroundStyle(AppStyle.Colors.text)
                 }
                 .padding(.horizontal, 12)
-                .frame(height: 40)
+                .padding(.vertical, 8)
+                .frame(minHeight: 40)
                 .background(AppStyle.Colors.surface2)
                 .clipShape(RoundedRectangle(cornerRadius: 10))
                 .overlay(
@@ -195,7 +196,7 @@ struct ExerciseLibraryView: View {
             }
         } label: {
             Image(systemName: hasActiveFilter ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
-                .font(.system(size: 15, weight: .medium))
+                .appFont(15, weight: .medium)
                 .foregroundStyle(AppStyle.Colors.textSecondary)
                 .frame(width: 36, height: 36)
                 .background(AppStyle.Colors.surface2)
@@ -206,6 +207,7 @@ struct ExerciseLibraryView: View {
                 )
                 .contentTransition(.symbolEffect(.replace))
         }
+        .accessibilityLabel(hasActiveFilter ? "Filters, active" : "Filters")
         .accessibilityIdentifier("exerciseFilterMenu")
     }
 
@@ -219,22 +221,23 @@ struct ExerciseLibraryView: View {
                 cornerRadius: 8
             )
             .frame(width: 44, height: 44)
+            .hiddenAtAccessibilitySizes()
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(exercise.name)
-                    .font(.system(size: 15, weight: .medium))
+                    .appFont(15, weight: .medium)
                     .foregroundStyle(AppStyle.Colors.text)
 
-                HStack(spacing: 8) {
+                FlowLayout(spacing: 8) {
                     Text(group)
-                        .font(.system(size: 13))
+                        .appFont(13)
                         .foregroundStyle(AppStyle.Colors.textTertiary)
 
                     Text("·")
                         .foregroundStyle(AppStyle.Colors.textTertiary)
 
                     Text(exercise.difficulty.rawValue)
-                        .font(.system(size: 10, weight: .semibold))
+                        .appFont(10, weight: .semibold)
                         .foregroundStyle(AppStyle.difficultyColor(exercise.difficulty))
                         .padding(.horizontal, 7)
                         .padding(.vertical, 2)
@@ -245,7 +248,7 @@ struct ExerciseLibraryView: View {
                         Text("·")
                             .foregroundStyle(AppStyle.Colors.textTertiary)
                         Text(exercise.equipmentDisplayString)
-                            .font(.system(size: 13))
+                            .appFont(13)
                             .foregroundStyle(AppStyle.Colors.textTertiary)
                             .lineLimit(1)
                     }
@@ -255,7 +258,7 @@ struct ExerciseLibraryView: View {
             Spacer()
 
             Image(systemName: "chevron.right")
-                .font(.system(size: 13))
+                .appFont(13)
                 .foregroundStyle(AppStyle.Colors.textTertiary)
         }
         .padding(.horizontal, 14)
@@ -266,13 +269,13 @@ struct ExerciseLibraryView: View {
     private func emptyState(_ title: String, subtitle: String) -> some View {
         VStack(spacing: 12) {
             Image(systemName: "dumbbell")
-                .font(.system(size: 40))
+                .appFont(40)
                 .foregroundStyle(AppStyle.Colors.textTertiary)
             Text(title)
-                .font(.system(size: 16, weight: .semibold))
+                .appFont(16, weight: .semibold)
                 .foregroundStyle(AppStyle.Colors.text)
             Text(subtitle)
-                .font(.system(size: 14))
+                .appFont(14)
                 .foregroundStyle(AppStyle.Colors.textSecondary)
         }
         .frame(maxWidth: .infinity)

@@ -49,12 +49,12 @@ struct NotificationSettingsView: View {
                 // Header
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Reminders")
-                        .font(.system(size: 13, weight: .medium))
+                        .appFont(13, weight: .medium)
                         .foregroundStyle(AppStyle.Colors.textTertiary)
                         .textCase(.uppercase)
                         .tracking(0.6)
                     Text("Notifications")
-                        .font(.system(size: 26, weight: .heavy))
+                        .appFont(26, weight: .heavy)
                         .foregroundStyle(AppStyle.Colors.text)
                 }
                 .padding(.bottom, 20)
@@ -63,7 +63,7 @@ struct NotificationSettingsView: View {
                 settingsSection("Workout Reminders") {
                     HStack {
                         Text("Daily Reminder")
-                            .font(.system(size: 16))
+                            .appFont(16)
                             .foregroundStyle(AppStyle.Colors.text)
                         Spacer()
                         Toggle("", isOn: Binding(
@@ -83,7 +83,7 @@ struct NotificationSettingsView: View {
 
                         HStack {
                             Text("Reminder Time")
-                                .font(.system(size: 16))
+                                .appFont(16)
                                 .foregroundStyle(AppStyle.Colors.text)
                             Spacer()
                             DatePicker(
@@ -102,7 +102,7 @@ struct NotificationSettingsView: View {
                 .animation(.easeInOut(duration: 0.3), value: settings.notificationsEnabled)
 
                 Text("Get a daily reminder to check your recovery and start a workout.")
-                    .font(.system(size: 13))
+                    .appFont(13)
                     .foregroundStyle(AppStyle.Colors.textTertiary)
                     .padding(.horizontal, 4)
                     .padding(.top, -16)
@@ -112,11 +112,11 @@ struct NotificationSettingsView: View {
                 settingsSection("Status") {
                     HStack {
                         Text("System Permission")
-                            .font(.system(size: 16))
+                            .appFont(16)
                             .foregroundStyle(AppStyle.Colors.text)
                         Spacer()
                         Text(statusText)
-                            .font(.system(size: 15, weight: .medium))
+                            .appFont(15, weight: .medium)
                             .foregroundStyle(statusColor)
                             .animation(.easeInOut(duration: 0.4), value: notificationManager.authorizationStatus)
                     }

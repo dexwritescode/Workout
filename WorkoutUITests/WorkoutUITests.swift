@@ -224,7 +224,8 @@ final class WorkoutUITests: XCTestCase {
 
         let weight = app.textFields.matching(identifier: "templateSetWeightField").firstMatch
         XCTAssertTrue(weight.waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["WEIGHT (KG)"].exists, "Same unit header as the tracking screen")
+        // The unit follows the device region (lbs on US simulators, as on CI).
+        XCTAssertTrue(app.staticTexts["WEIGHT (KG)"].exists || app.staticTexts["WEIGHT (LBS)"].exists, "Same unit header as the tracking screen")
         weight.tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3))
         XCTAssertFalse(app.buttons["keyboardDoneButton"].exists, "No Done bar above the keyboard")
@@ -291,8 +292,9 @@ final class WorkoutUITests: XCTestCase {
 
         let completed = app.buttons.matching(identifier: "completedSetRow").firstMatch
         XCTAssertTrue(completed.waitForExistence(timeout: 3), "Logged set should show as a completed row")
-        XCTAssertTrue(app.staticTexts["WEIGHT (KG)"].exists, "The unit lives in the column header")
-        XCTAssertFalse(completed.label.contains("kg"), "Set values are bare numbers; got \(completed.label)")
+        // The unit follows the device region (lbs on US simulators, as on CI).
+        XCTAssertTrue(app.staticTexts["WEIGHT (KG)"].exists || app.staticTexts["WEIGHT (LBS)"].exists, "The unit lives in the column header")
+        XCTAssertFalse(completed.label.contains("kg") || completed.label.contains("lb"), "Set values are bare numbers; got \(completed.label)")
         completed.tap()
 
         // The set opens with the keyboard already on its weight; no Update button to confirm.

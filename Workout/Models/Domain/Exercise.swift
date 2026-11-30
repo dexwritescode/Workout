@@ -10,7 +10,7 @@ import Foundation
 import SwiftData
 
 /// Represents an exercise that can be performed in a workout
-/// Includes both pre-loaded exercises from the database and user-created custom exercises
+/// All of them come from the bundled catalog (resources/exercises.json); see SeedDataService
 @Model
 final class Exercise {
     /// Unique identifier for the exercise
@@ -39,6 +39,10 @@ final class Exercise {
     
     /// Optional reference to media file (image/video/animation)
     var mediaFileName: String?
+
+    /// True once the bundled catalog no longer has this exercise: hidden from the library and
+    /// the picker, kept for the templates and history that still use it.
+    var isRetired: Bool = false
 
     /// When this exercise was created (for custom exercises) or loaded (for pre-loaded)
     var createdDate: Date

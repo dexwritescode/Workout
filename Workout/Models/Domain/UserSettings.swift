@@ -26,6 +26,9 @@ final class UserSettings {
     var barbellWeightKg: Double
     var barbellWeightLbs: Double
 
+    /// The bundled exercise catalog version this store last synced to (0: never).
+    var exerciseCatalogVersion: Int = 0
+
     static let standardPlatesKg:  [Double] = [25, 20, 15, 10, 5, 2.5, 1.25, 0.5, 0.25]
     static let standardPlatesLbs: [Double] = [45, 35, 25, 10, 5, 2.5, 1.25]
 

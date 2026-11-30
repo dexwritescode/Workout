@@ -8,7 +8,7 @@ import Foundation
 import SwiftData
 
 enum SchemaV1: VersionedSchema {
-    static var versionIdentifier = Schema.Version(1, 4, 0)
+    static var versionIdentifier = Schema.Version(1, 5, 0)
     static var models: [any PersistentModel.Type] {
         [
             Exercise.self,

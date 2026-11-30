@@ -2064,3 +2064,115 @@ struct StoreMigrationTests {
         #expect(try context.fetch(FetchDescriptor<MuscleRecoveryState>()).first?.fatigueLevel == 0.6)
     }
 }
+
+// MARK: - Exercise catalog sync
+
+@Suite("Exercise catalog sync")
+struct ExerciseCatalogSyncTests {
+
+    private let benchID = UUID()
+    private let flyID = UUID()
+    private let rowID = UUID()
+
+    private func entry(_ id: UUID, _ name: String, muscle: String = "Chest") -> SeedDataService.ExerciseCatalog.Entry {
+        .init(
+            id: id.uuidString, name: name, description: "", instructions: ["Do it."], equipment: ["Barbell"],
+            primaryMuscles: [muscle], secondaryMuscles: [], difficultyLevel: "Beginner", mediaFileName: nil
+        )
+    }
+
+    private func exercises(in context: ModelContext) throws -> [UUID: Exercise] {
+        Dictionary(uniqueKeysWithValues: try context.fetch(FetchDescriptor<Exercise>()).map { ($0.id, $0) })
+    }
+
+    @Test("a newer catalog adds new exercises, updates changed ones, and retires dropped ones without breaking history")
+    @MainActor
+    func newerCatalogSyncsIntoAStoreWithHistory() throws {
+        let container = try AppStore.makeContainer(inMemory: true)
+        let context = container.mainContext
+        context.insert(UserSettings())
+
+        // The store as an older build left it: catalog v1, a template and a finished workout.
+        try SeedDataService.syncExerciseCatalog(
+            .init(catalogVersion: 1, exercises: [entry(benchID, "Bench"), entry(flyID, "Fly")]),
+            modelContext: context
+        )
+        var stored = try exercises(in: context)
+        let template = WorkoutTemplate(name: "Push")
+        context.insert(template)
+        let te = TemplateExercise(order: 0, targetSets: 3, targetReps: 8)
+        te.exercise = stored[benchID]
+        te.template = template
+        context.insert(te)
+        let session = WorkoutSession(template: template)
+        session.isCompleted = true
+        context.insert(session)
+        let ce = CompletedExercise(order: 0)
+        ce.exercise = stored[flyID]
+        ce.session = session
+        context.insert(ce)
+        try context.save()
+
+        // v2: Bench renamed, Fly dropped, Row added.
+        let v2 = SeedDataService.ExerciseCatalog(
+            catalogVersion: 2,
+            exercises: [entry(benchID, "Bench Press"), entry(rowID, "Row", muscle: "Lats")]
+        )
+        try SeedDataService.syncExerciseCatalog(v2, modelContext: context)
+
+        stored = try exercises(in: context)
+        #expect(stored.count == 3)
+        #expect(stored[benchID]?.name == "Bench Press")
+        #expect(stored[benchID]?.isRetired == false)
+        #expect(te.exercise?.id == benchID, "the template still points at the updated exercise")
+        #expect(stored[rowID]?.isRetired == false)
+        #expect(stored[rowID]?.primaryMuscleGroups == [.lats])
+        #expect(stored[flyID]?.isRetired == true)
+        #expect(ce.exercise?.id == flyID, "history still points at the retired exercise")
+        #expect(try context.fetch(FetchDescriptor<UserSettings>()).first?.exerciseCatalogVersion == 2)
+
+        // The same catalog again, or an older one, changes nothing.
+        stored[benchID]?.name = "Edited"
+        try SeedDataService.syncExerciseCatalog(v2, modelContext: context)
+        try SeedDataService.syncExerciseCatalog(
+            .init(catalogVersion: 1, exercises: [entry(benchID, "Bench")]),
+            modelContext: context
+        )
+        stored = try exercises(in: context)
+        #expect(stored.count == 3)
+        #expect(stored[benchID]?.name == "Edited")
+        #expect(stored[flyID]?.isRetired == true)
+
+        // v3 brings Fly back: it is un-retired, not duplicated.
+        try SeedDataService.syncExerciseCatalog(
+            .init(catalogVersion: 3, exercises: [entry(benchID, "Bench Press"), entry(flyID, "Fly"), entry(rowID, "Row", muscle: "Lats")]),
+            modelContext: context
+        )
+        stored = try exercises(in: context)
+        #expect(stored.count == 3)
+        #expect(stored[flyID]?.isRetired == false)
+    }
+
+    @Test("the bundled catalog syncs into a fresh store and into one seeded before catalog versions existed")
+    @MainActor
+    func bundledCatalogSyncs() throws {
+        let catalog = try SeedDataService.loadBundledCatalog()
+        #expect(catalog.catalogVersion >= 1)
+
+        let container = try AppStore.makeContainer(inMemory: true)
+        let context = container.mainContext
+        SeedDataService.seedIfNeeded(modelContext: context)
+        let count = try context.fetchCount(FetchDescriptor<Exercise>())
+        #expect(count == catalog.exercises.count)
+        let settings = try #require(try context.fetch(FetchDescriptor<UserSettings>()).first)
+        #expect(settings.exerciseCatalogVersion == catalog.catalogVersion)
+
+        // A store from before catalog versions: same exercises, version 0. It syncs without duplicates.
+        settings.exerciseCatalogVersion = 0
+        try context.save()
+        SeedDataService.seedIfNeeded(modelContext: context)
+        #expect(try context.fetchCount(FetchDescriptor<Exercise>()) == count)
+        #expect(try context.fetchCount(FetchDescriptor<Exercise>(predicate: #Predicate { $0.isRetired })) == 0)
+        #expect(settings.exerciseCatalogVersion == catalog.catalogVersion)
+    }
+}

@@ -12,7 +12,7 @@ import SwiftData
 /// Searchable list of exercises for adding to a workout template.
 /// Groups exercises by primary muscle and supports search filtering.
 struct ExercisePickerView: View {
-    @Query(sort: \Exercise.name) private var allExercises: [Exercise]
+    @Query(filter: #Predicate<Exercise> { !$0.isRetired }, sort: \Exercise.name) private var allExercises: [Exercise]
     @Environment(\.dismiss) private var dismiss
 
     @State private var searchText = ""

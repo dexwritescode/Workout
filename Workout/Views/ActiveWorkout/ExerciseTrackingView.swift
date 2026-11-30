@@ -95,6 +95,12 @@ struct ExerciseTrackingView: View {
                         .background(AppStyle.Colors.success.opacity(0.13))
                         .clipShape(RoundedRectangle(cornerRadius: 6))
                 }
+                // This workout's own copy of the exercise: the template keeps its rest time.
+                RestTimePickerField(
+                    seconds: Binding(get: { templateExercise.restSeconds }, set: { templateExercise.restSeconds = $0 }),
+                    defaultSeconds: allSettings.first?.defaultRestTime ?? UserSettings().defaultRestTime,
+                    compact: true
+                )
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 8)

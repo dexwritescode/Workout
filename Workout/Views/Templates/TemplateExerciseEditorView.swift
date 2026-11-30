@@ -61,9 +61,9 @@ struct TemplateExerciseEditorView: View {
 
                     exerciseHeader
 
-                    setsSection
+                    restRow
 
-                    restSection
+                    setsSection
                 }
                 .padding(16)
                 .dismissesKeyboardOnTap()
@@ -206,15 +206,11 @@ struct TemplateExerciseEditorView: View {
         )
     }
 
-    // MARK: - Rest Section
+    // MARK: - Rest
 
-    private var restSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Rest Between Sets").sectionHeader()
-
-            RestTimePickerField(seconds: $restSeconds, defaultSeconds: globalDefaultRestSeconds)
-                .frame(width: 140)
-        }
+    private var restRow: some View {
+        RestTimePickerField(seconds: $restSeconds, defaultSeconds: globalDefaultRestSeconds, compact: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     // MARK: - Save

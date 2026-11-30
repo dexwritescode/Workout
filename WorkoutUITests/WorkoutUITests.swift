@@ -164,7 +164,7 @@ final class WorkoutUITests: XCTestCase {
 
         let restField = app.buttons["restTimeField"]
         XCTAssertTrue(restField.waitForExistence(timeout: 5))
-        XCTAssertTrue(restField.label.contains("Default"), "A newly added exercise should inherit the global rest-time default")
+        XCTAssertTrue(restField.label.contains("1:30"), "A newly added exercise should inherit the global rest-time default (1:30); got \(restField.label)")
 
         restField.tap()
 
@@ -174,9 +174,10 @@ final class WorkoutUITests: XCTestCase {
 
         let useDefaultButton = app.buttons["Use Default"]
         XCTAssertTrue(useDefaultButton.waitForExistence(timeout: 5), "Per-exercise popover should offer a way back to the global default")
+        XCTAssertTrue(restField.label.contains("2:00"), "The badge shows the picked rest time; got \(restField.label)")
         useDefaultButton.tap()
 
-        XCTAssertTrue(restField.label.contains("Default"), "Use Default should reset the field back to inheriting the global default")
+        XCTAssertTrue(restField.label.contains("1:30"), "Use Default should reset the field back to the global default; got \(restField.label)")
     }
 
     @MainActor
@@ -417,6 +418,28 @@ final class WorkoutUITests: XCTestCase {
         XCTAssertEqual(future.count, 2)
         XCTAssertTrue(future.element(boundBy: 0).label.hasPrefix("2") && future.element(boundBy: 0).label.contains("82.5"), "Set 2 takes the new weight; got \(labels())")
         XCTAssertTrue(future.element(boundBy: 1).label.hasPrefix("4") && future.element(boundBy: 1).label.contains("77.5"), "Set 4 is past a logged set and keeps its weight; got \(labels())")
+    }
+
+    @MainActor
+    func testRestTimeCanBeChangedDuringAWorkoutAndTheNextRestTimerUsesIt() throws {
+        let app = XCUIApplication()
+
+        loadPushDayA(app)
+        app.buttons["Start Workout"].tap()
+        app.buttons.matching(identifier: "activeWorkoutExerciseRow").firstMatch.tap()
+
+        let rest = app.buttons["restTimeField"]
+        XCTAssertTrue(rest.waitForExistence(timeout: 5), "The tracking screen shows the rest time")
+        rest.tap()
+        let wheel = app.pickerWheels.firstMatch
+        XCTAssertTrue(wheel.waitForExistence(timeout: 5), "Tapping it opens the rest-time picker")
+        wheel.adjust(toPickerWheelValue: "0:30")
+        app.staticTexts["setsHeader"].tap()
+        XCTAssertTrue(rest.label.contains("0:30"), "The badge shows the new rest time; got \(rest.label)")
+
+        app.buttons["Log Set"].tap()
+        let timer = app.staticTexts.matching(NSPredicate(format: "label MATCHES '0:[0-3][0-9]'")).firstMatch
+        XCTAssertTrue(timer.waitForExistence(timeout: 5), "The rest timer counts down from 0:30, not the default")
     }
 
     @MainActor

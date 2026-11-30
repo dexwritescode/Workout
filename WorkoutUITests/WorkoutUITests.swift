@@ -394,6 +394,32 @@ final class WorkoutUITests: XCTestCase {
     }
 
     @MainActor
+    func testEditingASetsWeightCarriesDownToUnloggedRowsUpToALoggedOne() throws {
+        let app = XCUIApplication()
+
+        loadPushDayA(app)
+        app.buttons["Start Workout"].tap()
+        app.buttons.matching(identifier: "activeWorkoutExerciseRow").firstMatch.tap()
+
+        // Bench press plans 4 sets at the same weight: changing set 1 carries to sets 2-4.
+        setWeightOfCurrentSet(app, to: "77.5")
+        let future = app.buttons.matching(identifier: "futureSetRow")
+        XCTAssertEqual(future.count, 3)
+        let labels = { (0..<future.count).map { future.element(boundBy: $0).label } }
+        XCTAssertTrue(labels().allSatisfy { $0.contains("77.5") }, "Sets 2-4 take the new weight; got \(labels())")
+
+        // Log set 3, then change set 1 again: set 2 follows, set 4 (past the logged set) doesn't.
+        future.element(boundBy: 1).tap()
+        XCTAssertTrue(app.textFields["setWeightInput"].waitForExistence(timeout: 3))
+        app.buttons["Log Set"].tap()
+        if app.buttons["Skip"].waitForExistence(timeout: 3) { app.buttons["Skip"].tap() }
+        setWeightOfCurrentSet(app, to: "82.5")
+        XCTAssertEqual(future.count, 2)
+        XCTAssertTrue(future.element(boundBy: 0).label.hasPrefix("2") && future.element(boundBy: 0).label.contains("82.5"), "Set 2 takes the new weight; got \(labels())")
+        XCTAssertTrue(future.element(boundBy: 1).label.hasPrefix("4") && future.element(boundBy: 1).label.contains("77.5"), "Set 4 is past a logged set and keeps its weight; got \(labels())")
+    }
+
+    @MainActor
     func testAddToTemplateFromExerciseDetailAppendsTheExercise() throws {
         let app = XCUIApplication()
 
@@ -527,6 +553,22 @@ final class WorkoutUITests: XCTestCase {
 
     /// On an exercise's tracking screen: logs set 1 (typing a weight if none is planned) and
     /// skips the rest timer.
+    /// Opens the current set's weight, replaces it with `weight`, and closes the keyboard.
+    private func setWeightOfCurrentSet(_ app: XCUIApplication, to weight: String, file: StaticString = #filePath, line: UInt = #line) {
+        let current = app.descendants(matching: .any)["currentSetWeight"]
+        XCTAssertTrue(current.waitForExistence(timeout: 5), "Expected a current set to edit", file: file, line: line)
+        current.tap()
+        let field = app.textFields["setWeightInput"]
+        XCTAssertTrue(field.waitForExistence(timeout: 3))
+        let focused = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hasKeyboardFocus == true"), object: field)
+        XCTAssertEqual(XCTWaiter().wait(for: [focused], timeout: 3), .completed, "The weight field should take focus")
+        let length = (field.value as? String)?.count ?? 0
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: length + 2) + weight)
+        app.staticTexts["setsHeader"].tap()
+        let closed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: app.keyboards.firstMatch)
+        XCTAssertEqual(XCTWaiter().wait(for: [closed], timeout: 3), .completed, "Tapping outside should close the number pad")
+    }
+
     private func logFirstSet(_ app: XCUIApplication) {
         let logSet = app.buttons["Log Set"]
         XCTAssertTrue(logSet.waitForExistence(timeout: 5))

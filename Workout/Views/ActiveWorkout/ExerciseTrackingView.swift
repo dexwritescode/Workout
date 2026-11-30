@@ -363,20 +363,52 @@ struct ExerciseTrackingView: View {
 
     /// A logged set's weight, edited in place.
     private func weightBinding(_ s: ExerciseSet) -> Binding<Double> {
-        Binding(get: { s.weight(in: userUnit) }, set: { s.weight = $0; s.weightUnit = userUnit.rawValue })
+        Binding(get: { s.weight(in: userUnit) }, set: { setValue(s.setNumber - 1, \.weight, to: $0) })
     }
 
     /// A logged set's reps, edited in place.
     private func repsBinding(_ s: ExerciseSet) -> Binding<Double> {
-        Binding(get: { Double(s.reps) }, set: { s.reps = Int($0) })
+        Binding(get: { Double(s.reps) }, set: { setValue(s.setNumber - 1, \.reps, to: $0) })
     }
 
     /// A value of a row that isn't logged yet; typing into it saves a draft for that row.
     private func draftBinding(_ i: Int, _ key: WritableKeyPath<SetValues, Double>) -> Binding<Double> {
         Binding(
             get: { values(forRow: i)[keyPath: key] },
-            set: { var v = values(forRow: i); v[keyPath: key] = $0; drafts[i] = v }
+            set: { setValue(i, key, to: $0) }
         )
+    }
+
+    /// Sets row `i`'s value and carries it down, like the template editor: the unlogged rows
+    /// below that had the same value take the new one, up to the first row that differs or is
+    /// logged.
+    private func setValue(_ i: Int, _ key: WritableKeyPath<SetValues, Double>, to new: Double) {
+        let old = values(forRow: i)[keyPath: key]
+        let logged = loggedByRow
+        // Read the rows below before changing row `i`: unplanned rows take their values from it.
+        var below: [(row: Int, values: SetValues)] = []
+        for j in (i + 1)..<max(i + 1, targetSets) {
+            let v = values(forRow: j)
+            guard logged[j] == nil, abs(v[keyPath: key] - old) < 0.001 else { break }
+            below.append((j, v))
+        }
+
+        if let s = logged[i] {
+            if key == \SetValues.weight {
+                s.weight = new
+                s.weightUnit = userUnit.rawValue
+            } else {
+                s.reps = Int(new)
+            }
+        } else {
+            var v = values(forRow: i)
+            v[keyPath: key] = new
+            drafts[i] = v
+        }
+        for var row in below {
+            row.values[keyPath: key] = new
+            drafts[row.row] = row.values
+        }
     }
 
     // MARK: - All Complete

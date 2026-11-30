@@ -10,7 +10,7 @@ import SwiftUI
 import SwiftData
 
 struct ExerciseLibraryView: View {
-    @Query(sort: \Exercise.name) private var allExercises: [Exercise]
+    @Query(filter: #Predicate<Exercise> { !$0.isRetired }, sort: \Exercise.name) private var allExercises: [Exercise]
 
     @State private var searchText = ""
     @State private var selectedMuscle: MuscleGroup?

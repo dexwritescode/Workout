@@ -9,36 +9,42 @@
 import Foundation
 import SwiftData
 
-/// Loads the bundled exercise database into SwiftData on first launch
+/// Seeds first-launch data and keeps the exercise library in sync with the bundled catalog
 struct SeedDataService {
     
-    // MARK: - JSON Decodable
-    
-    /// Intermediate struct for decoding exercises.json
-    private struct ExerciseJSON: Decodable {
-        let id: String
-        let name: String
-        let description: String
-        let instructions: [String]
-        let equipment: [String]
-        let primaryMuscles: [String]
-        let secondaryMuscles: [String]
-        let difficultyLevel: String
-        let mediaFileName: String?
+    // MARK: - Exercise catalog
+
+    /// The bundled exercises.json. Bump `catalogVersion` whenever its exercises change, so
+    /// existing stores sync to it on their next launch.
+    struct ExerciseCatalog: Decodable {
+        let catalogVersion: Int
+        let exercises: [Entry]
+
+        struct Entry: Decodable {
+            let id: String
+            let name: String
+            let description: String
+            let instructions: [String]
+            let equipment: [String]
+            let primaryMuscles: [String]
+            let secondaryMuscles: [String]
+            let difficultyLevel: String
+            let mediaFileName: String?
+        }
     }
-    
-    private struct ExerciseFile: Decodable {
-        let exercises: [ExerciseJSON]
-    }
-    
+
     // MARK: - Public API
     
-    /// Seeds the exercise database, sample templates, and default settings on first launch.
-    /// Call this on app launch with the model context.
+    /// Seeds settings, sample templates and the rest on first launch, and syncs the exercises
+    /// to the bundled catalog whenever it is newer. Call this on app launch.
     @MainActor
     static func seedIfNeeded(modelContext: ModelContext) {
-        seedExercises(modelContext: modelContext)
         seedDefaultSettings(modelContext: modelContext)
+        do {
+            try syncExerciseCatalog(loadBundledCatalog(), modelContext: modelContext)
+        } catch {
+            print("SeedDataService: Failed to sync exercises — \(error)")
+        }
         seedSampleTemplates(modelContext: modelContext)
         seedRecoveryStates(modelContext: modelContext)
         seedDayTemplateAssignments(modelContext: modelContext)
@@ -73,25 +79,96 @@ struct SeedDataService {
         try? modelContext.save()
     }
 
-    // MARK: - Exercise Seeding
-    
+    // MARK: - Exercise Sync
+
+    /// Brings the store's exercises in line with `catalog` when it is newer than the last one
+    /// synced. Matched by id: new exercises are inserted, existing ones updated in place (so
+    /// templates and history keep pointing at them), and ones the catalog dropped are retired,
+    /// never deleted, because history may reference them. Running it twice changes nothing.
     @MainActor
-    private static func seedExercises(modelContext: ModelContext) {
-        let descriptor = FetchDescriptor<Exercise>()
-        let existingCount = (try? modelContext.fetchCount(descriptor)) ?? 0
-        guard existingCount == 0 else { return }
-        
-        do {
-            let exercises = try loadExercisesFromBundle()
-            for exercise in exercises {
-                modelContext.insert(exercise)
+    static func syncExerciseCatalog(_ catalog: ExerciseCatalog, modelContext: ModelContext) throws {
+        guard let settings = try modelContext.fetch(FetchDescriptor<UserSettings>()).first else { return }
+        guard catalog.catalogVersion > settings.exerciseCatalogVersion else { return }
+
+        var stored = Dictionary(
+            try modelContext.fetch(FetchDescriptor<Exercise>()).map { ($0.id, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        for entry in catalog.exercises {
+            guard let fields = CatalogFields(entry) else { continue }
+            if let exercise = stored.removeValue(forKey: fields.id) {
+                fields.apply(to: exercise)
+            } else {
+                modelContext.insert(fields.makeExercise())
             }
-            try modelContext.save()
-        } catch {
-            print("SeedDataService: Failed to seed exercises — \(error)")
+        }
+        for exercise in stored.values {
+            exercise.isRetired = true
+        }
+        settings.exerciseCatalogVersion = catalog.catalogVersion
+        try modelContext.save()
+    }
+
+    /// One catalog entry, validated: a real UUID and at least one known primary muscle.
+    private struct CatalogFields {
+        let id: UUID
+        let name: String
+        let description: String
+        let instructions: [String]
+        let equipment: [String]
+        let primaryMuscles: [MuscleGroup]
+        let secondaryMuscles: [MuscleGroup]
+        let difficulty: DifficultyLevel
+        let mediaFileName: String?
+
+        init?(_ entry: ExerciseCatalog.Entry) {
+            guard let id = UUID(uuidString: entry.id) else {
+                print("SeedDataService: Invalid UUID for exercise '\(entry.name)', skipping")
+                return nil
+            }
+            let primary = entry.primaryMuscles.compactMap { MuscleGroup(rawValue: $0) }
+            guard !primary.isEmpty else {
+                print("SeedDataService: No valid primary muscles for '\(entry.name)', skipping")
+                return nil
+            }
+            self.id = id
+            name = entry.name
+            description = entry.description
+            instructions = entry.instructions
+            equipment = entry.equipment
+            primaryMuscles = primary
+            secondaryMuscles = entry.secondaryMuscles.compactMap { MuscleGroup(rawValue: $0) }
+            difficulty = DifficultyLevel(rawValue: entry.difficultyLevel) ?? .intermediate
+            mediaFileName = entry.mediaFileName
+        }
+
+        func makeExercise() -> Exercise {
+            Exercise(
+                id: id,
+                name: name,
+                description: description,
+                instructions: instructions,
+                equipment: equipment,
+                primaryMuscles: primaryMuscles,
+                secondaryMuscles: secondaryMuscles,
+                difficultyLevel: difficulty,
+                mediaFileName: mediaFileName
+            )
+        }
+
+        func apply(to exercise: Exercise) {
+            exercise.name = name
+            exercise.exerciseDescription = description
+            exercise.instructions = instructions
+            exercise.equipment = equipment
+            exercise.primaryMuscles = primaryMuscles.map(\.rawValue)
+            exercise.secondaryMuscles = secondaryMuscles.map(\.rawValue)
+            exercise.difficultyLevel = difficulty.rawValue
+            exercise.mediaFileName = mediaFileName
+            exercise.isRetired = false
         }
     }
-    
+
     // MARK: - Default Settings
     
     @MainActor
@@ -161,44 +238,14 @@ struct SeedDataService {
     
     // MARK: - Private
     
-    /// Loads and decodes exercises.json from the app bundle, returning SwiftData Exercise models
-    private static func loadExercisesFromBundle() throws -> [Exercise] {
+    /// Loads and decodes the bundled exercises.json.
+    static func loadBundledCatalog() throws -> ExerciseCatalog {
         guard let url = Bundle.main.url(forResource: "exercises", withExtension: "json") else {
             throw SeedError.fileNotFound
         }
-        
-        let data = try Data(contentsOf: url)
-        let decoded = try JSONDecoder().decode(ExerciseFile.self, from: data)
-        
-        return decoded.exercises.compactMap { json in
-            guard let uuid = UUID(uuidString: json.id) else {
-                print("SeedDataService: Invalid UUID for exercise '\(json.name)', skipping")
-                return nil
-            }
-            
-            let primaryMuscles = json.primaryMuscles.compactMap { MuscleGroup(rawValue: $0) }
-            let secondaryMuscles = json.secondaryMuscles.compactMap { MuscleGroup(rawValue: $0) }
-            let difficulty = DifficultyLevel(rawValue: json.difficultyLevel) ?? .intermediate
-            
-            guard !primaryMuscles.isEmpty else {
-                print("SeedDataService: No valid primary muscles for '\(json.name)', skipping")
-                return nil
-            }
-            
-            return Exercise(
-                id: uuid,
-                name: json.name,
-                description: json.description,
-                instructions: json.instructions,
-                equipment: json.equipment,
-                primaryMuscles: primaryMuscles,
-                secondaryMuscles: secondaryMuscles,
-                difficultyLevel: difficulty,
-                mediaFileName: json.mediaFileName
-            )
-        }
+        return try JSONDecoder().decode(ExerciseCatalog.self, from: Data(contentsOf: url))
     }
-    
+
     // MARK: - Errors
     
     enum SeedError: Error, LocalizedError {

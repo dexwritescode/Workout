@@ -164,7 +164,7 @@ final class WorkoutUITests: XCTestCase {
 
         let restField = app.buttons["restTimeField"]
         XCTAssertTrue(restField.waitForExistence(timeout: 5))
-        XCTAssertTrue(restField.label.contains("Default"), "A newly added exercise should inherit the global rest-time default")
+        XCTAssertTrue(restField.label.contains("1:30"), "A newly added exercise should inherit the global rest-time default (1:30); got \(restField.label)")
 
         restField.tap()
 
@@ -174,9 +174,10 @@ final class WorkoutUITests: XCTestCase {
 
         let useDefaultButton = app.buttons["Use Default"]
         XCTAssertTrue(useDefaultButton.waitForExistence(timeout: 5), "Per-exercise popover should offer a way back to the global default")
+        XCTAssertTrue(restField.label.contains("2:00"), "The badge shows the picked rest time; got \(restField.label)")
         useDefaultButton.tap()
 
-        XCTAssertTrue(restField.label.contains("Default"), "Use Default should reset the field back to inheriting the global default")
+        XCTAssertTrue(restField.label.contains("1:30"), "Use Default should reset the field back to the global default; got \(restField.label)")
     }
 
     @MainActor

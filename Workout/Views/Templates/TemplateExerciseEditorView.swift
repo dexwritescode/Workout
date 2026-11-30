@@ -209,12 +209,8 @@ struct TemplateExerciseEditorView: View {
     // MARK: - Rest
 
     private var restRow: some View {
-        HStack {
-            Text("Rest Between Sets").sectionHeader()
-            Spacer()
-            RestTimePickerField(seconds: $restSeconds, defaultSeconds: globalDefaultRestSeconds)
-                .frame(width: 140)
-        }
+        RestTimePickerField(seconds: $restSeconds, defaultSeconds: globalDefaultRestSeconds, compact: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     // MARK: - Save

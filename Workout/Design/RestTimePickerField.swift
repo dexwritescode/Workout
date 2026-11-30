@@ -17,7 +17,7 @@ struct RestTimePickerField: View {
     /// global-default field) means this field *is* the baseline — nothing to inherit from.
     var defaultSeconds: Int?
 
-    /// A small "Rest 1:30" badge for a caption line (the tracking screen), instead of a field.
+    /// A "Rest 1:30" badge (the tracking screen and template editor) instead of a boxed field.
     var compact = false
 
     @State private var isPresented = false
@@ -34,19 +34,24 @@ struct RestTimePickerField: View {
         return Self.format(seconds)
     }
 
+    /// "Rest 1:30": the rest time in use, the default's while it inherits it.
+    private var badgeLabel: String {
+        "Rest \(Self.format(isShowingDefault ? (defaultSeconds ?? 90) : seconds))"
+    }
+
     var body: some View {
         Button {
             wheelSelection = isShowingDefault ? (defaultSeconds ?? 90) : seconds
             isPresented = true
         } label: {
             if compact {
-                Label("Rest \(Self.format(isShowingDefault ? (defaultSeconds ?? 90) : seconds))", systemImage: "timer")
-                    .appFont(11, weight: .semibold)
+                Label(badgeLabel, systemImage: "timer")
+                    .appFont(14, weight: .semibold)
                     .foregroundStyle(AppStyle.Colors.brand)
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 2)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
                     .background(AppStyle.Colors.brand.opacity(0.13))
-                    .clipShape(RoundedRectangle(cornerRadius: 6))
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
             } else {
                 Text(displayLabel)
                     .setValueFieldStyle(size: 16)

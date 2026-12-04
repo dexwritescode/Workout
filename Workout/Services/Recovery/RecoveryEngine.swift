@@ -165,4 +165,22 @@ struct RecoveryEngine {
         let hoursToRecover = halfLife * (log(fatigue / 0.05) / log(2.0))
         return date.addingTimeInterval(hoursToRecover * 3600)
     }
+
+    /// Recovery at or above this reads as "Recovered" (Muscle Groups list, Recovery summary).
+    static let recoveredThreshold = 0.75
+
+    /// When `state` reaches `recoveredThreshold`; nil if it already has.
+    static func readyDate(for state: MuscleRecoveryState, now: Date = Date()) -> Date? {
+        guard let muscle = state.muscle else { return nil }
+        let fatigue = currentFatigue(
+            storedFatigue: state.fatigueLevel,
+            lastUpdated: state.lastUpdated,
+            muscleGroup: muscle,
+            now: now
+        )
+        let limit = 1 - recoveredThreshold
+        guard fatigue > limit else { return nil }
+        let halfLife = Double(muscle.defaultRecoveryHours) / 2.5
+        return now.addingTimeInterval(halfLife * log2(fatigue / limit) * 3600)
+    }
 }

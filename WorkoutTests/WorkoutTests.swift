@@ -1377,6 +1377,49 @@ struct RecoveryEngineTests {
         )
         #expect(noFatigueDate == now)
     }
+
+    private func state(_ muscle: MuscleGroup, fatigue: Double, at date: Date) -> MuscleRecoveryState {
+        let state = MuscleRecoveryState(muscleGroup: muscle, fatigueLevel: fatigue)
+        state.lastUpdated = date
+        return state
+    }
+
+    @Test("A muscle is ready when it reaches 75% recovery; nil once it has")
+    func readyDate() {
+        let now = Date()
+        // Quadriceps: 72h recovery, so fatigue halves every 28.8h; 0.5 → 0.25 takes one half-life.
+        let ready = RecoveryEngine.readyDate(for: state(.quadriceps, fatigue: 0.5, at: now), now: now)
+        #expect(ready == now.addingTimeInterval(28.8 * 3600))
+        #expect(RecoveryEngine.readyDate(for: state(.quadriceps, fatigue: 0.25, at: now), now: now) == nil)
+        #expect(RecoveryEngine.readyDate(for: state(.chest, fatigue: 0, at: now), now: now) == nil)
+    }
+
+    @Test("Summary lists recovering muscles, least recovered first, and when the last is ready")
+    func recoverySummary() {
+        let now = Date()
+        let summary = RecoverySummary(states: [
+            state(.glutes, fatigue: 0.4, at: now),
+            state(.chest, fatigue: 0.1, at: now),
+            state(.quadriceps, fatigue: 0.8, at: now),
+            state(.calves, fatigue: 0.6, at: now),
+        ], now: now)
+        #expect(summary.recovering == [.quadriceps, .calves, .glutes])
+        // Quadriceps: 0.8 → 0.25 over 28.8h × log2(3.2); calves (24h) and glutes are ready sooner.
+        #expect(summary.allReadyBy == now.addingTimeInterval(28.8 * log2(3.2) * 3600))
+
+        let rested = RecoverySummary(states: [state(.chest, fatigue: 0.1, at: now)], now: now)
+        #expect(rested.recovering.isEmpty)
+        #expect(rested.allReadyBy == nil)
+    }
+
+    @Test("Day names: today, tomorrow, yesterday")
+    func recoveryDayNames() {
+        let calendar = Calendar.current
+        let noon = calendar.date(bySettingHour: 12, minute: 0, second: 0, of: Date())!
+        #expect(RecoverySummary.dayName(noon.addingTimeInterval(3600), now: noon) == "today")
+        #expect(RecoverySummary.dayName(noon.addingTimeInterval(86_400), now: noon) == "tomorrow")
+        #expect(RecoverySummary.dayName(noon.addingTimeInterval(-86_400), now: noon) == "yesterday")
+    }
 }
 
 // MARK: - Test Helpers

@@ -52,15 +52,15 @@ struct SeedDataService {
     
     // MARK: - Recovery States
     
+    /// One state per muscle group, adding any group a newer build introduced.
     @MainActor
     private static func seedRecoveryStates(modelContext: ModelContext) {
-        let descriptor = FetchDescriptor<MuscleRecoveryState>()
-        let existingCount = (try? modelContext.fetchCount(descriptor)) ?? 0
-        guard existingCount == 0 else { return }
-        
-        for muscle in MuscleGroup.allCases {
-            let state = MuscleRecoveryState(muscleGroup: muscle, fatigueLevel: 0.0)
-            modelContext.insert(state)
+        let existing = Set(((try? modelContext.fetch(FetchDescriptor<MuscleRecoveryState>())) ?? []).map(\.muscleGroup))
+        let missing = MuscleGroup.allCases.filter { !existing.contains($0.rawValue) }
+        guard !missing.isEmpty else { return }
+
+        for muscle in missing {
+            modelContext.insert(MuscleRecoveryState(muscleGroup: muscle, fatigueLevel: 0.0))
         }
         try? modelContext.save()
     }

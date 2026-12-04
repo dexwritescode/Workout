@@ -9,15 +9,24 @@
 import Testing
 import Foundation
 import SwiftData
+import MuscleMap
 @testable import Workout
 
 @Suite("PR #1: Enum Tests")
 @MainActor
 struct EnumTests {
 
-    @Test("MuscleGroup has 14 cases")
+    @Test("MuscleGroup has 16 cases")
     func muscleGroupCount() async throws {
-        #expect(MuscleGroup.allCases.count == 14)
+        #expect(MuscleGroup.allCases.count == 16)
+    }
+
+    @Test("Adductors are on the body map; abductors have no artwork and are list-only")
+    func newMuscleGroupsOnTheBodyMap() async throws {
+        #expect(MuscleGroup.adductors.bodyMuscle == .adductors)
+        #expect(Muscle.adductors.muscleGroup == .adductors)
+        #expect(MuscleGroup.abductors.bodyMuscle == nil)
+        #expect(MuscleGroup.allCases.filter { $0.bodyMuscle == nil } == [.abductors])
     }
     
     @Test("MuscleGroup categories are correct")
@@ -104,7 +113,7 @@ struct EnumTests {
         let lowerMuscles = MuscleCategory.lowerBody.muscles
         
         #expect(upperMuscles.count == 10)
-        #expect(lowerMuscles.count == 4)
+        #expect(lowerMuscles.count == 6)
         
         #expect(upperMuscles.contains(.chest))
         #expect(upperMuscles.contains(.biceps))
@@ -1079,13 +1088,26 @@ struct ExerciseDatabaseTests {
         }
     }
     
-    @Test("All exercises have instructions")
-    func exercisesHaveInstructions() async throws {
-        let exercises = try loadExercises()
-        
-        for exercise in exercises {
-            #expect(!exercise.instructions.isEmpty, "\(exercise.name) has no instructions")
+    @Test("Every exercise with media has both image frames in the bundle")
+    func exercisesHaveTheirImages() async throws {
+        let url = try #require(Bundle.main.url(forResource: "exercises", withExtension: "json"))
+        let catalog = try JSONDecoder().decode(SeedDataService.ExerciseCatalog.self, from: Data(contentsOf: url))
+        for exercise in catalog.exercises {
+            guard let media = exercise.mediaFileName else { continue }
+            for frame in ["0", "1"] {
+                #expect(Bundle.main.path(forResource: frame, ofType: "jpg", inDirectory: "media/\(media)") != nil,
+                        "\(exercise.name) is missing media/\(media)/\(frame).jpg")
+            }
         }
+        #expect(catalog.exercises.filter { $0.mediaFileName != nil }.count >= catalog.exercises.count - 3)
+    }
+
+    @Test("All exercises have instructions, apart from free-exercise-db's known gaps")
+    func exercisesHaveInstructions() async throws {
+        // Upstream has no instructions for these; the detail screen says "No instructions available."
+        let knownGaps: Set = ["Iron Cross", "One-Arm Kettlebell Swings", "Push Press", "Side Bridge", "Side Jackknife"]
+        let missing = Set(try loadExercises().filter { $0.instructions.isEmpty }.map(\.name))
+        #expect(missing == knownGaps)
     }
     
     @Test("SeedDataService loads exercises into model context")
@@ -1127,6 +1149,26 @@ struct ExerciseDatabaseTests {
         #expect(secondCount == afterCount)
         let secondDayAssignmentCount = try context.fetchCount(FetchDescriptor<DayTemplateAssignment>())
         #expect(secondDayAssignmentCount == 7, "Seeding again should not create duplicate assignment rows")
+    }
+
+    @Test("SeedDataService adds recovery states for muscle groups a newer build introduced")
+    @MainActor
+    func seedDataServiceAddsMissingRecoveryStates() async throws {
+        let container = try AppStore.makeContainer(inMemory: true)
+        let context = container.mainContext
+        // A store from before Abductors and Adductors existed, with some fatigue logged.
+        for muscle in MuscleGroup.allCases where muscle != .abductors && muscle != .adductors {
+            context.insert(MuscleRecoveryState(muscleGroup: muscle, fatigueLevel: muscle == .chest ? 0.6 : 0))
+        }
+        try context.save()
+
+        SeedDataService.seedIfNeeded(modelContext: context)
+        SeedDataService.seedIfNeeded(modelContext: context)
+
+        let states = try context.fetch(FetchDescriptor<MuscleRecoveryState>())
+        #expect(states.count == MuscleGroup.allCases.count)
+        #expect(Set(states.map(\.muscleGroup)) == Set(MuscleGroup.allCases.map(\.rawValue)))
+        #expect(states.first { $0.muscle == .chest }?.fatigueLevel == 0.6)
     }
 
     @Test("SeedDataService still seeds the sample template when a draft template already exists")

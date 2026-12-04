@@ -25,9 +25,9 @@ struct MuscleSilhouetteView: View {
     /// intensity 0.0 = fully recovered, 1.0 = fully fatigued.
     private var intensities: [MuscleIntensity] {
         recoveryStates.compactMap { (state) -> MuscleIntensity? in
-            guard let muscle = state.muscle else { return nil }
+            guard let bodyMuscle = state.muscle?.bodyMuscle else { return nil }
             return MuscleIntensity(
-                muscle: muscle.bodyMuscle,
+                muscle: bodyMuscle,
                 intensity: state.currentFatigue
             )
         }

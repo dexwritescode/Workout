@@ -17,7 +17,7 @@ UserSettings       — singleton; weight unit, rest time, plate config
 MuscleRecoveryState — one row per MuscleGroup; stores fatigueLevel (0–1) + lastUpdated
 ```
 
-Enums stored as `String` raw values with typed computed accessors. `exercises.json` (in `resources/` at repo root) is seeded on first launch via `SeedDataService`.
+Enums stored as `String` raw values with typed computed accessors. `exercises.json` (in `resources/` at repo root) is generated from free-exercise-db by `scripts/import_exercises.py`; never edit it by hand. The script bumps `catalogVersion` when the exercises change, and `SeedDataService` syncs existing stores to it at launch (new exercises added, changed ones updated, dropped ones retired).
 
 ### Services
 

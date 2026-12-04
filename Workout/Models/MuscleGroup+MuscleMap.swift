@@ -10,8 +10,9 @@
 import MuscleMap
 
 extension MuscleGroup {
-    /// Returns the corresponding MuscleMap Muscle for heatmap rendering.
-    var bodyMuscle: Muscle {
+    /// Returns the corresponding MuscleMap Muscle for heatmap rendering, or nil for muscles
+    /// MuscleMap has no artwork for (abductors: they show in the Recovery list only).
+    var bodyMuscle: Muscle? {
         switch self {
         case .chest:      return .chest
         case .shoulders:  return .deltoids
@@ -27,6 +28,8 @@ extension MuscleGroup {
         case .hamstrings: return .hamstring
         case .quadriceps: return .quadriceps
         case .calves:     return .calves
+        case .adductors:  return .adductors
+        case .abductors:  return nil
         }
     }
 }
@@ -56,8 +59,10 @@ extension Muscle {
             return .neck
         case .abs, .upperAbs, .lowerAbs, .obliques, .serratus:
             return .abs
-        case .gluteal, .adductors, .hipFlexors:
+        case .gluteal, .hipFlexors:
             return .glutes
+        case .adductors:
+            return .adductors
         case .hamstring:
             return .hamstrings
         case .quadriceps, .innerQuad, .outerQuad:

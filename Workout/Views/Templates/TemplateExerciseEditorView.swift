@@ -71,27 +71,6 @@ struct TemplateExerciseEditorView: View {
             .scrollDismissesKeyboard(.interactively)
             .background(AppStyle.Colors.background)
             .navigationBarTitleDisplayMode(.inline)
-            .onChange(of: setRows) { oldRows, newRows in
-                // Find which index changed and cascade independently per field
-                for i in oldRows.indices where i < newRows.count {
-                    let old = oldRows[i]; let new = newRows[i]
-                    // Compare in kg: rows can hold different units.
-                    let oldKg = old.unit.convert(old.weight, to: .kg)
-                    if abs(new.unit.convert(new.weight, to: .kg) - oldKg) > 0.001 {
-                        for j in (i + 1)..<setRows.count {
-                            if abs(setRows[j].unit.convert(setRows[j].weight, to: .kg) - oldKg) < 0.001 {
-                                setRows[j].weight = new.weight
-                                setRows[j].unit = new.unit
-                            } else { break }
-                        }
-                    }
-                    if new.reps != old.reps {
-                        for j in (i + 1)..<setRows.count {
-                            if setRows[j].reps == old.reps { setRows[j].reps = new.reps } else { break }
-                        }
-                    }
-                }
-            }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
@@ -199,11 +178,34 @@ struct TemplateExerciseEditorView: View {
             // Shown and typed in the user's unit; a typed value is stored in that unit.
             weight: .field(Binding(
                 get: { setRows[idx].unit.convert(setRows[idx].weight, to: userUnit) },
-                set: { setRows[idx].weight = $0; setRows[idx].unit = userUnit }
+                set: { Self.setWeight($0, unit: userUnit, at: idx, in: &setRows) }
             )),
-            reps: .field(Binding(get: { Double(setRows[idx].reps) }, set: { setRows[idx].reps = Int($0) })),
+            reps: .field(Binding(get: { Double(setRows[idx].reps) }, set: { Self.setReps(Int($0), at: idx, in: &setRows) })),
             weightID: "templateSetWeightField"
         )
+    }
+
+    // MARK: - Carry-down
+
+    // A row's new value carries down to the rows below that had the same one, up to the first
+    // that differs. All in one step: done afterwards, a second quick edit could leave them behind.
+
+    static func setWeight(_ weight: Double, unit: WeightUnit, at index: Int, in rows: inout [SetRow]) {
+        // Compared in kg: rows can hold different units.
+        let old = rows[index].unit.convert(rows[index].weight, to: .kg)
+        for i in index..<rows.count {
+            guard abs(rows[i].unit.convert(rows[i].weight, to: .kg) - old) < 0.001 else { break }
+            rows[i].weight = weight
+            rows[i].unit = unit
+        }
+    }
+
+    static func setReps(_ reps: Int, at index: Int, in rows: inout [SetRow]) {
+        let old = rows[index].reps
+        for i in index..<rows.count {
+            guard rows[i].reps == old else { break }
+            rows[i].reps = reps
+        }
     }
 
     // MARK: - Rest

@@ -129,14 +129,16 @@ enum AppStyle {
         }
     }
 
-    /// Color for recovery percentage: green > yellow > orange > red
+    /// Color for a muscle's recovery (0-1), on the body map and in the lists: grey once recovered,
+    /// below that a blend from pale red to strong red.
     static func recoveryColor(_ percentage: Double) -> Color {
-        switch percentage {
-        case 0.75...1.0: return Colors.success
-        case 0.50..<0.75: return Colors.caution
-        case 0.25..<0.50: return Colors.warning
-        default: return Colors.error
-        }
+        let recovered = RecoveryEngine.recoveredThreshold
+        guard percentage < recovered else { return Color(hex: 0x55555C) }
+        let pale = Color(hex: 0xF7C4C1), medium = Color(hex: 0xF0645F), strong = Color(hex: 0xD8161D)
+        let fatigue = 1 - max(percentage, 0) / recovered
+        return fatigue < 0.5
+            ? pale.mix(with: medium, by: fatigue * 2, in: .device)
+            : medium.mix(with: strong, by: fatigue * 2 - 1, in: .device)
     }
 
 }

@@ -65,7 +65,8 @@ struct MuscleGroupsView: View {
     private func row(_ state: MuscleRecoveryState) -> some View {
         let pct = state.currentRecoveryPercentage
         let color = AppStyle.recoveryColor(pct)
-        let statusLabel = pct >= RecoveryEngine.recoveredThreshold ? "Recovered"
+        let isRecovered = pct >= RecoveryEngine.recoveredThreshold
+        let statusLabel = isRecovered ? "Recovered"
             : pct >= 0.50 ? "Recovering" : "Fatigued"
 
         return HStack(spacing: 12) {
@@ -84,7 +85,8 @@ struct MuscleGroupsView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                     Text(statusLabel)
                         .appFont(11, weight: .semibold)
-                        .foregroundStyle(color)
+                        // The recovered grey is too dark to read as small text.
+                        .foregroundStyle(isRecovered ? AppStyle.Colors.textTertiary : color)
                 }
 
                 // Recovery bar

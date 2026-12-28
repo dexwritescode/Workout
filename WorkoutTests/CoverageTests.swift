@@ -3,7 +3,7 @@
 //  CoverageTests.swift
 //  WorkoutTests
 //
-//  Logic behind the plate calculator, Analytics, the exercise filters, a workout in progress,
+//  Logic behind the plate calculator, Analytics, the template editor, the exercise filters, a workout in progress,
 //  saved fatigue and backup import.
 //
 
@@ -185,6 +185,50 @@ struct AnalyticsTests {
         // On a Sunday, the week is still the one that started last Monday.
         let sunday = WorkoutProgressView.heatmapGrid(workoutDates: [day(2026, 12, 14)], today: day(2026, 12, 20), calendar: calendar(firstWeekday: 1))
         #expect(sunday.last == [1, 0, 0, 0, 0, 0, 0])
+    }
+}
+
+// MARK: - Template editor carry-down
+
+@Suite("Template editor carry-down")
+@MainActor
+struct TemplateCarryDownTests {
+    private typealias Editor = TemplateExerciseEditorView
+
+    private func rows(_ values: [(Double, WeightUnit, Int)]) -> [Editor.SetRow] {
+        values.map { Editor.SetRow(weight: $0.0, unit: $0.1, reps: $0.2) }
+    }
+
+    @Test("a weight carries down to the rows that had the same one, stopping at the first that differs")
+    func weight() {
+        var sets = rows([(50, .kg, 8), (40, .kg, 8), (40, .kg, 8), (60, .kg, 8), (40, .kg, 8)])
+        Editor.setWeight(45, unit: .kg, at: 1, in: &sets)
+        #expect(sets.map(\.weight) == [50, 45, 45, 60, 40])
+    }
+
+    @Test("typing 40 and deleting it key by key leaves every row empty")
+    func typedAndDeleted() {
+        var sets = rows([(0, .kg, 10), (0, .kg, 10), (0, .kg, 10)])
+        for weight in [4.0, 40, 4, 0] {
+            Editor.setWeight(weight, unit: .kg, at: 0, in: &sets)
+            #expect(sets.map(\.weight) == [weight, weight, weight])
+        }
+    }
+
+    @Test("the same weight in another unit counts as equal, and takes the new unit")
+    func units() {
+        var sets = rows([(40, .kg, 8), (WeightUnit.kg.convert(40, to: .lbs), .lbs, 8)])
+        Editor.setWeight(100, unit: .lbs, at: 0, in: &sets)
+        #expect(sets.map(\.weight) == [100, 100])
+        #expect(sets.map(\.unit) == [.lbs, .lbs])
+    }
+
+    @Test("reps carry down the same way and leave the weights alone")
+    func reps() {
+        var sets = rows([(40, .kg, 8), (50, .kg, 8), (60, .kg, 6)])
+        Editor.setReps(10, at: 0, in: &sets)
+        #expect(sets.map(\.reps) == [10, 10, 6])
+        #expect(sets.map(\.weight) == [40, 50, 60])
     }
 }
 

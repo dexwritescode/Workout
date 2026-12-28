@@ -8,8 +8,35 @@
 
 import XCTest
 
+/// The phone's region for this run, whatever the simulator is set to. It decides the unit a new
+/// install starts in. Canada unless UITEST_REGION says en_US; pass it to xcodebuild as
+/// TEST_RUNNER_UITEST_REGION=en_US. CI runs the suite once in each.
+enum Region: String {
+    case canada = "en_CA"
+    case unitedStates = "en_US"
+
+    static let current: Region = {
+        let name = ProcessInfo.processInfo.environment["UITEST_REGION"] ?? Region.canada.rawValue
+        guard let region = Region(rawValue: name) else { fatalError("Unknown UITEST_REGION \(name)") }
+        return region
+    }()
+
+    /// The unit a new install starts in: "kg" or "lbs".
+    var unit: String { self == .canada ? "kg" : "lbs" }
+}
+
 @MainActor
 extension XCTestCase {
+    /// Launches the app with an empty store, as a phone in this run's region. Every test starts here.
+    @discardableResult
+    func launchApp(arguments: [String] = [], environment: [String: String] = [:]) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing", "-AppleLanguages", "(en)", "-AppleLocale", Region.current.rawValue] + arguments
+        app.launchEnvironment = environment
+        app.launch()
+        return app
+    }
+
     /// Opens the current set's weight, replaces it with `weight`, and closes the keyboard.
     func setWeightOfCurrentSet(_ app: XCUIApplication, to weight: String, file: StaticString = #filePath, line: UInt = #line) {
         let current = app.descendants(matching: .any)["currentSetWeight"]
@@ -23,7 +50,8 @@ extension XCTestCase {
         field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: length + 2) + weight)
         app.staticTexts["setsHeader"].tap()
         let closed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: app.keyboards.firstMatch)
-        XCTAssertEqual(XCTWaiter().wait(for: [closed], timeout: 3), .completed, "Tapping outside should close the number pad")
+        // Closing takes about a second, but one look at the screen can take 2 s on CI.
+        XCTAssertEqual(XCTWaiter().wait(for: [closed], timeout: 10), .completed, "Tapping outside should close the number pad")
     }
 
     /// On an exercise's tracking screen: logs set 1 (typing a weight if none is planned) and

@@ -17,10 +17,14 @@ struct ExerciseLibraryView: View {
     @State private var selectedDifficulty: DifficultyLevel?
 
     private var filteredExercises: [Exercise] {
-        var result = allExercises
+        Self.filter(allExercises, search: searchText, muscle: selectedMuscle, difficulty: selectedDifficulty)
+    }
 
-        if !searchText.isEmpty {
-            let query = searchText.lowercased()
+    static func filter(_ exercises: [Exercise], search: String, muscle: MuscleGroup?, difficulty: DifficultyLevel?) -> [Exercise] {
+        var result = exercises
+
+        if !search.isEmpty {
+            let query = search.lowercased()
             result = result.filter { exercise in
                 exercise.name.lowercased().contains(query) ||
                 exercise.primaryMuscleGroups.contains { $0.rawValue.lowercased().contains(query) } ||
@@ -28,11 +32,11 @@ struct ExerciseLibraryView: View {
             }
         }
 
-        if let muscle = selectedMuscle {
+        if let muscle {
             result = result.filter { $0.works(muscle: muscle) }
         }
 
-        if let difficulty = selectedDifficulty {
+        if let difficulty {
             result = result.filter { $0.difficulty == difficulty }
         }
 

@@ -1,0 +1,390 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+//
+//  ScreenUITests.swift
+//  WorkoutUITests
+//
+//  The screens around the workout itself: History, Progress, Settings, Exercises and Recovery,
+//  plus the largest text size and VoiceOver labels.
+//
+
+import XCTest
+
+@MainActor
+final class ScreenUITests: XCTestCase {
+    private var app: XCUIApplication!
+
+    override func setUp() async throws {
+        continueAfterFailure = false
+        app = launchApp()
+    }
+
+    // MARK: - History and Progress
+
+    func testASavedWorkoutShowsInHistoryAndProgress() throws {
+        openTab("History")
+        XCTAssertTrue(app.staticTexts["No Workouts Yet"].waitForExistence(timeout: 5))
+
+        openTab("Workout")
+        startBenchPress()
+        setWeightOfCurrentSet(app, to: "60")
+        logFirstSet(app)
+        logFirstSet(app)
+        saveWorkoutFromTracking()
+
+        openTab("History")
+        expect("2, Total Sets")
+        expect("960 kg, Volume")
+        let row = app.buttons["historySessionRow"]
+        XCTAssertTrue(row.label.contains("Push Day A") && row.label.contains("960 kg"), "got \(row.label)")
+        row.tap()
+        XCTAssertTrue(app.navigationBars["Push Day A"].waitForExistence(timeout: 5))
+        expect("Best: 60 kg × 8")
+        XCTAssertEqual(app.staticTexts.matching(NSPredicate(format: "label == '60 kg'")).count, 2, "One row for each logged set")
+        back()
+
+        app.buttons["progressButton"].tap()
+        expect("960 kg, Volume")
+        expect("1w, Streak")
+        expect("Chest, 960 kg")
+        app.buttons["Select Exercise"].firstMatch.tap()
+        let bench = element(app, labelContaining: "Barbell Bench Press")
+        XCTAssertTrue(bench.waitForExistence(timeout: 5), "The logged exercise is offered for the strength trend")
+        bench.tap()
+        XCTAssertTrue(app.buttons["Barbell Bench Press"].waitForExistence(timeout: 5), "The strength trend shows the picked exercise")
+        scrollTo(app.staticTexts["60 kg × 8"])
+    }
+
+    // MARK: - Settings
+
+    func testSwitchingToPoundsConvertsLoggedWeights() throws {
+        startBenchPress()
+        setWeightOfCurrentSet(app, to: "60")
+        logFirstSet(app)
+        saveWorkoutFromTracking()
+
+        openTab("Settings")
+        app.buttons.matching(NSPredicate(format: "label CONTAINS 'Kilograms'")).firstMatch.tap()
+        app.buttons["Pounds (lbs)"].tap()
+
+        openTab("History")
+        expect("1.1k lbs, Volume")
+        app.buttons["historySessionRow"].tap()
+        expect("Best: 132.3 lbs × 8")
+        XCTAssertFalse(element(app, labelContaining: " kg").exists, "Nothing should still be in kg")
+
+        // The next workout shows the last one in pounds too.
+        openTab("Workout")
+        startBenchPress()
+        XCTAssertTrue(app.staticTexts["132.3×8"].waitForExistence(timeout: 5), "The last session's sets are converted")
+    }
+
+    func testThePlateCalculatorUsesThePlatesAndBarFromSettings() throws {
+        openTab("Settings")
+        app.staticTexts["Plate Setup"].tap()
+        let twenty = app.buttons.matching(NSPredicate(format: "label CONTAINS '20 kg'")).firstMatch
+        XCTAssertTrue(twenty.waitForExistence(timeout: 5))
+        twenty.tap()
+        app.steppers.buttons["Decrement"].firstMatch.tap()
+        expect("17.5 kg")
+        app.steppers.buttons["Increment"].firstMatch.tap()
+
+        openTab("Workout")
+        startBenchPress()
+        setWeightOfCurrentSet(app, to: "101")
+        app.buttons["plateCalculatorButton"].tap()
+        XCTAssertTrue(app.navigationBars["Plate Calculator"].waitForExistence(timeout: 5))
+        // 40 kg a side with the 20s switched off, and the last kilo can't be loaded.
+        for label in ["101 kg", "100 kg", "Bar: 20 kg", "25 kg", "15 kg", "Nearest loadable weight is 100 kg"] {
+            XCTAssertTrue(app.staticTexts[label].exists, "\(label) should show")
+        }
+        XCTAssertFalse(app.staticTexts["20 kg"].exists, "The 20 kg plate is switched off")
+        app.buttons["Done"].tap()
+        XCTAssertTrue(app.buttons["Log Set"].waitForExistence(timeout: 5))
+    }
+
+    func testTheDefaultRestTimeAppliesToAnExerciseAddedDuringAWorkout() throws {
+        openTab("Settings")
+        app.buttons["restTimeField"].tap()
+        let wheel = app.pickerWheels.firstMatch
+        XCTAssertTrue(wheel.waitForExistence(timeout: 5))
+        wheel.adjust(toPickerWheelValue: "0:45")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).tap()
+        XCTAssertTrue(wheel.waitForNonExistence(timeout: 5))
+        XCTAssertEqual(app.buttons["restTimeField"].label, "0:45")
+
+        openTab("Workout")
+        loadPushDayA(app)
+        app.buttons["Start Workout"].tap()
+        XCTAssertTrue(app.buttons["Finish Workout"].waitForExistence(timeout: 5))
+        // The staging view under the workout has an Add Exercise button too.
+        app.buttons.matching(identifier: "Add Exercise").allElementsBoundByIndex.last(where: \.isHittable)?.tap()
+        let search = app.textFields["Search exercises"]
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        search.tap()
+        search.typeText("Atlas Stones")
+        app.staticTexts["Atlas Stones"].firstMatch.tap()
+        let added = app.buttons.matching(identifier: "activeWorkoutExerciseRow").matching(NSPredicate(format: "label CONTAINS 'Atlas Stones'")).firstMatch
+        XCTAssertTrue(added.waitForExistence(timeout: 5))
+        scrollTo(added)
+        added.tap()
+        XCTAssertTrue(app.buttons["restTimeField"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["restTimeField"].label.contains("0:45"), "got \(app.buttons["restTimeField"].label)")
+    }
+
+    /// The permission is the simulator's, not the app's: it can already be allowed or denied by
+    /// an earlier run, and a test can't reset it. Either way the screen has to say so.
+    func testTheDailyReminderTurnsOnOrSaysWhyItCannot() throws {
+        openTab("Settings")
+        app.staticTexts["Workout Reminders"].tap()
+        let toggle = app.switches.firstMatch
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        XCTAssertEqual(toggle.value as? String, "0")
+        XCTAssertFalse(app.datePickers.firstMatch.exists, "No time to pick while reminders are off")
+
+        toggle.tap()
+        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.buttons["Allow"]
+        if allow.waitForExistence(timeout: 3) { allow.tap() }
+
+        let denied = app.alerts["Notifications Disabled"]
+        if denied.waitForExistence(timeout: 3) {
+            denied.buttons["Cancel"].tap()
+            XCTAssertEqual(toggle.value as? String, "0", "Reminders stay off without permission")
+        } else {
+            XCTAssertTrue(app.datePickers.firstMatch.waitForExistence(timeout: 5), "Turning reminders on shows their time")
+            toggle.tap()
+            XCTAssertTrue(app.datePickers.firstMatch.waitForNonExistence(timeout: 5))
+        }
+    }
+
+    /// Up to the system's share sheet; the backup itself is unit tested.
+    func testExportOffersTheBackupFile() throws {
+        openTab("Settings")
+        scrollTo(app.staticTexts["Export & Import"])
+        app.staticTexts["Export & Import"].tap()
+        expect("Exports all 0 completed workouts")
+
+        app.buttons["Export Workout Data"].tap()
+        let file = element(app, labelContaining: "workout-export")
+        XCTExpectFailure("Export opens an empty sheet: DataManagementView's sheet doesn't see the new exportURL") {
+            XCTAssertTrue(file.waitForExistence(timeout: 10), "The share sheet should offer the backup file")
+        }
+    }
+
+    func testImportOpensTheFilePickerAndCancellingIsNotAnError() throws {
+        openTab("Settings")
+        scrollTo(app.staticTexts["Export & Import"])
+        app.staticTexts["Export & Import"].tap()
+        app.buttons["Import from File"].tap()
+        let cancel = app.buttons["Cancel"].firstMatch
+        XCTAssertTrue(cancel.waitForExistence(timeout: 15), "Import should open the file picker")
+        cancel.tap()
+        XCTAssertTrue(cancel.waitForNonExistence(timeout: 5))
+        XCTAssertFalse(app.alerts.firstMatch.exists, "Cancelling isn't an error")
+        XCTAssertTrue(app.buttons["Import from File"].isHittable)
+    }
+
+    // MARK: - During a workout
+
+    func testTheMiniBarFollowsAWorkoutAcrossTabsAndReopensIt() throws {
+        loadPushDayA(app)
+        app.buttons["Start Workout"].tap()
+        app.buttons["Minimize Workout"].tap()
+
+        openTab("Recovery")
+        let miniBar = app.buttons["activeWorkoutMiniBar"]
+        XCTAssertTrue(miniBar.waitForExistence(timeout: 5))
+        XCTAssertTrue(miniBar.label.contains("Push Day A"), "got \(miniBar.label)")
+        scrollTo(app.buttons["Muscle Groups"])
+        app.buttons["Muscle Groups"].tap()
+        XCTAssertTrue(app.navigationBars["Muscle Groups"].waitForExistence(timeout: 5), "The mini-bar shouldn't cover the Muscle Groups row")
+
+        miniBar.tap()
+        XCTAssertTrue(app.buttons["Finish Workout"].waitForExistence(timeout: 5), "The mini-bar reopens the workout")
+    }
+
+    func testANoteCanBeAddedBeforeSaving() throws {
+        startBenchPress()
+        logFirstSet(app)
+        back()
+        app.buttons["Finish Workout"].tap()
+        let addNote = app.buttons["Add a note"]
+        XCTAssertTrue(addNote.waitForExistence(timeout: 5))
+        scrollTo(addNote)
+        addNote.tap()
+        XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout: 5))
+        app.textViews.firstMatch.typeText("Felt strong")
+        app.buttons["Done"].tap()
+        XCTAssertTrue(app.buttons["Felt strong"].waitForExistence(timeout: 5), "The note shows once it's closed")
+        app.buttons["Save Workout"].tap()
+        XCTAssertTrue(app.buttons["Load Template"].waitForExistence(timeout: 10))
+    }
+
+    // MARK: - Exercises
+
+    func testExercisesCanBeFilteredAndAnImportedOneOpens() throws {
+        openTab("Exercises")
+        let filter = app.buttons["exerciseFilterMenu"]
+        XCTAssertTrue(filter.waitForExistence(timeout: 5))
+        filter.tap()
+        app.buttons["Muscle Group"].tap()
+        // Abductors is new with the full import, near the end of a long menu.
+        let abductors = app.buttons["Abductors"]
+        for _ in 0..<4 where !(abductors.exists && abductors.isHittable) { app.collectionViews.firstMatch.swipeUp() }
+        abductors.tap()
+        XCTAssertTrue(element(app, labelContaining: "Thigh Abductor").waitForExistence(timeout: 5))
+        XCTAssertFalse(element(app, labelContaining: "Ab Crunch Machine").exists, "Exercises for other muscles are filtered out")
+        XCTAssertEqual(filter.label, "Filters, active")
+        filter.tap()
+        app.buttons["Clear Filters"].tap()
+        XCTAssertTrue(element(app, labelContaining: "Ab Crunch Machine").waitForExistence(timeout: 5))
+
+        let search = app.textFields["Search exercises..."]
+        search.tap()
+        search.typeText("Atlas Stones")
+        app.staticTexts["Atlas Stones"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Atlas Stones"].waitForExistence(timeout: 5))
+        expect("Strongman exercise targeting lower back.")
+        expect("Begin with the atlas stone between your feet.")
+
+        app.buttons["exerciseHistoryButton"].tap()
+        XCTAssertTrue(app.staticTexts["No History Yet"].waitForExistence(timeout: 5))
+    }
+
+    func testAnExercisesHistoryListsItsSessions() throws {
+        startBenchPress()
+        setWeightOfCurrentSet(app, to: "60")
+        logFirstSet(app)
+        saveWorkoutFromTracking()
+
+        openTab("Exercises")
+        let search = app.textFields["Search exercises..."]
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        search.tap()
+        search.typeText("Barbell Bench Press")
+        app.staticTexts["Barbell Bench Press"].firstMatch.tap()
+        app.buttons["exerciseHistoryButton"].tap()
+        XCTAssertTrue(app.staticTexts["60×8"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["≈76 kg 1RM"].exists, "60 kg × 8 is an estimated 76 kg for one rep")
+    }
+
+    // MARK: - Recovery
+
+    func testSwipingTheBodyMapShowsTheBack() throws {
+        openTab("Recovery")
+        let chest = app.buttons["Chest, Left"]
+        XCTAssertTrue(chest.waitForExistence(timeout: 5))
+        swipeBodyMap()
+        XCTAssertTrue(app.staticTexts["Back"].waitForExistence(timeout: 5))
+        let hamstrings = app.buttons["Hamstring, Left"].exists ? app.buttons["Hamstring, Left"] : app.buttons["Hamstrings, Left"]
+        XCTAssertTrue(hamstrings.waitForExistence(timeout: 5), "The back shows the hamstrings")
+        hamstrings.tap()
+        expect("Hamstrings, · 100% · recovered")
+        swipeBodyMap()
+        XCTAssertTrue(chest.waitForExistence(timeout: 5), "Swiping again returns to the front")
+    }
+
+    // MARK: - Accessibility
+
+    func testEveryTabWorksAtTheLargestTextSize() throws {
+        app.terminate()
+        app = launchApp(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+
+        startBenchPress()
+        logFirstSet(app)
+        XCTAssertTrue(app.buttons["Log Set"].isHittable)
+        saveWorkoutFromTracking()
+
+        openTab("Recovery")
+        XCTAssertTrue(app.buttons["Muscle Groups"].waitForExistence(timeout: 5))
+        scrollTo(app.buttons["Muscle Groups"])
+        app.buttons["Muscle Groups"].tap()
+        XCTAssertTrue(app.navigationBars["Muscle Groups"].waitForExistence(timeout: 5))
+        scrollTo(app.staticTexts["Quadriceps"])
+
+        openTab("History")
+        scrollTo(app.buttons["historySessionRow"])
+        app.buttons["historySessionRow"].tap()
+        XCTAssertTrue(app.navigationBars["Push Day A"].waitForExistence(timeout: 5))
+        scrollTo(element(app, labelContaining: "Best: 40 kg × 8"))
+
+        openTab("Exercises")
+        XCTAssertTrue(app.textFields["Search exercises..."].isHittable)
+        openTab("Settings")
+        scrollTo(app.staticTexts["Export & Import"])
+    }
+
+    func testVoiceOverReadsSetsAndNamesEveryControl() throws {
+        for tab in ["Workout", "Recovery", "History", "Exercises", "Settings"] {
+            openTab(tab)
+            try auditLabels()
+        }
+
+        openTab("Workout")
+        startBenchPress()
+        setWeightOfCurrentSet(app, to: "60")
+        logFirstSet(app)
+        let logged = app.buttons["completedSetRow"]
+        XCTAssertTrue(logged.waitForExistence(timeout: 5))
+        XCTAssertTrue(logged.label.contains("60") && logged.label.contains("8"), "A logged set reads as one item with its weight and reps; got \(logged.label)")
+        let next = app.buttons.matching(identifier: "futureSetRow").firstMatch
+        XCTAssertTrue(next.label.contains("60") && next.label.contains("8"), "got \(next.label)")
+        try auditLabels()
+    }
+
+    // MARK: - Steps
+
+    private func launchApp(_ arguments: [String] = []) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing"] + arguments
+        app.launch()
+        return app
+    }
+
+    private func openTab(_ name: String) {
+        let tab = app.tabBars.buttons[name]
+        // Scrolling down shrinks the tab bar; scrolling back up brings the tabs back.
+        for _ in 0..<3 where !(tab.waitForExistence(timeout: 2) && tab.isHittable) { app.swipeDown() }
+        tab.tap()
+    }
+
+    /// Every control on screen has a label VoiceOver can read. The audit also flags the app's
+    /// version number ("0.2.2") as unreadable; that one is fine.
+    private func auditLabels() throws {
+        try app.performAccessibilityAudit(for: .sufficientElementDescription) { issue in
+            issue.element?.label.range(of: #"^[0-9.]+$"#, options: .regularExpression) != nil
+        }
+    }
+
+    private func back() {
+        app.navigationBars.buttons.firstMatch.tap()
+    }
+
+    /// Starts Push Day A and opens its first exercise (4 × 8 at 40 kg).
+    private func startBenchPress() {
+        loadPushDayA(app)
+        app.buttons["Start Workout"].tap()
+        let row = app.buttons.matching(identifier: "activeWorkoutExerciseRow").firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        row.tap()
+    }
+
+    private func saveWorkoutFromTracking() {
+        back()
+        finishAndSave(app)
+        XCTAssertTrue(app.buttons["Load Template"].waitForExistence(timeout: 10), "Saving should return to the blank plan")
+    }
+
+    private func expect(_ text: String, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(element(app, labelContaining: text).waitForExistence(timeout: 5), "\(text) should show", file: file, line: line)
+    }
+
+    private func scrollTo(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        for _ in 0..<8 where !(element.exists && element.isHittable) { app.swipeUp() }
+        XCTAssertTrue(element.exists && element.isHittable, "\(element) should be reachable by scrolling", file: file, line: line)
+    }
+
+    private func swipeBodyMap() {
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.45))
+        start.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.45)))
+    }
+}

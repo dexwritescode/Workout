@@ -758,6 +758,10 @@ struct WorkoutProgressView: View {
     }
 
     static func heatmapGrid(workoutDates: [Date], today: Date = Date(), calendar: Calendar = .current) -> [[Int]] {
+        // The rows are labelled Monday to Sunday, whichever day the user's weeks start on.
+        var calendar = calendar
+        calendar.firstWeekday = 2
+
         // Start from the Monday 12 weeks ago
         let weeksBack = 12
         let startOfThisWeek = calendar.dateInterval(of: .weekOfYear, for: today)?.start ?? today

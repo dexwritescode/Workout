@@ -164,10 +164,7 @@ final class ScreenUITests: XCTestCase {
         expect("Exports all 0 completed workouts")
 
         app.buttons["Export Workout Data"].tap()
-        let file = element(app, labelContaining: "workout-export")
-        XCTExpectFailure("Export opens an empty sheet: DataManagementView's sheet doesn't see the new exportURL") {
-            XCTAssertTrue(file.waitForExistence(timeout: 10), "The share sheet should offer the backup file")
-        }
+        XCTAssertTrue(element(app, labelContaining: "workout-export").waitForExistence(timeout: 15), "The share sheet should offer the backup file")
     }
 
     func testImportOpensTheFilePickerAndCancellingIsNotAnError() throws {

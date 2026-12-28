@@ -181,9 +181,10 @@ struct AnalyticsTests {
     @Test("the activity grid's rows match its Monday-first labels where weeks start on Sunday")
     func heatmapSundayFirst() {
         let grid = WorkoutProgressView.heatmapGrid(workoutDates: [day(2026, 12, 14)], today: today, calendar: calendar(firstWeekday: 1))
-        withKnownIssue("With Sunday-first weeks (the US), a Monday workout shows in the row labelled Tuesday") {
-            #expect(grid.last?[0] == 1)
-        }
+        #expect(grid.last == [1, 0, 0, 0, -1, -1, -1])
+        // On a Sunday, the week is still the one that started last Monday.
+        let sunday = WorkoutProgressView.heatmapGrid(workoutDates: [day(2026, 12, 14)], today: day(2026, 12, 20), calendar: calendar(firstWeekday: 1))
+        #expect(sunday.last == [1, 0, 0, 0, 0, 0, 0])
     }
 }
 

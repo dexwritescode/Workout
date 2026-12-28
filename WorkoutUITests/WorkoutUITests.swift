@@ -203,7 +203,9 @@ final class WorkoutUITests: XCTestCase {
         weightFields.firstMatch.swipeLeft()
         app.buttons["Delete"].tap()
 
-        XCTAssertEqual(weightFields.count, initialCount, "Swipe-to-delete should remove exactly one row")
+        // The deleted row can still be sliding away.
+        let removed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "count == %d", initialCount), object: weightFields)
+        XCTAssertEqual(XCTWaiter().wait(for: [removed], timeout: 10), .completed, "Swipe-to-delete should remove exactly one row; got \(weightFields.count), expected \(initialCount)")
     }
 
     @MainActor

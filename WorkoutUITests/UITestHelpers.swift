@@ -10,7 +10,7 @@ import XCTest
 
 /// The phone's region for this run, whatever the simulator is set to. It decides the unit a new
 /// install starts in. Canada unless UITEST_REGION says en_US; pass it to xcodebuild as
-/// TEST_RUNNER_UITEST_REGION=en_US. CI runs the suite once in each.
+/// TEST_RUNNER_UITEST_REGION=en_US.
 enum Region: String {
     case canada = "en_CA"
     case unitedStates = "en_US"

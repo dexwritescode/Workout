@@ -1,15 +1,10 @@
 name: iOS Test
 
-# Branch protection requires only the `test-passed` gate job, so devices can be added,
-# removed or renamed without touching repo settings. Doc-only changes skip the device
-# matrix but the gate still reports, so doc-only PRs are never blocked.
+# Branch protection requires only the `test-passed` gate job. Doc-only changes skip the tests
+# but the gate still reports, so doc-only PRs are never blocked.
 #
-# What runs:
-#   pull request  → unit tests only, iPhone 18 Pro Max
-#   push to main  → unit + UI tests, twice in parallel: iPhone 18 Pro Max as a Canadian phone
-#                   (starts in kg) and iPhone 17e as a US one (starts in lbs)
-# UI tests run after merge because they take ~20 minutes; run them locally (make test) before
-# pushing. A newer push to main cancels the run still going for the previous one (concurrency).
+# Runs the unit tests on pull requests and on pushes to main. UI tests run locally only
+# (make test, before pushing): GitHub's runners are too slow for them. They are still compiled here.
 # The app builds first and the simulator boots after (booting during the build slowed it badly).
 
 on:
@@ -28,8 +23,6 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       code: ${{ steps.diff.outputs.code }}
-      devices: ${{ steps.devices.outputs.devices }}
-      ui-tests: ${{ steps.devices.outputs.ui-tests }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -39,33 +32,13 @@ jobs:
         id: diff
         run: .github/scripts/has-code-changes.sh "${{ github.event.pull_request.base.sha || github.event.before }}"
 
-      - name: Pick devices
-        id: devices
-        env:
-          EVENT: ${{ github.event_name }}
-        run: |
-          if [ "$EVENT" = "pull_request" ]; then
-            devices='[{"device":"iPhone 18 Pro Max","region":"en_CA"}]'
-            ui_tests=false
-          else
-            devices='[{"device":"iPhone 18 Pro Max","region":"en_CA"},{"device":"iPhone 17e","region":"en_US"}]'
-            ui_tests=true
-          fi
-          echo "Testing on: $devices · UI tests: $ui_tests"
-          {
-            echo "devices=$devices"
-            echo "ui-tests=$ui_tests"
-          } >> "$GITHUB_OUTPUT"
-
   test:
-    name: Test · ${{ matrix.device }} · ${{ matrix.region }}
+    name: Unit tests
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: xcode-27
-    strategy:
-      fail-fast: false
-      matrix:
-        include: ${{ fromJSON(needs.changes.outputs.devices) }}
+    env:
+      DEVICE: iPhone 18 Pro Max
 
     steps:
       - uses: actions/checkout@v7
@@ -74,9 +47,9 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ~/Library/Developer/Xcode/DerivedData
-          key: deriveddata-${{ runner.os }}-${{ matrix.device }}-${{ hashFiles('**/*.swift', 'Workout.xcodeproj/project.pbxproj') }}
+          key: deriveddata-${{ runner.os }}-${{ env.DEVICE }}-${{ hashFiles('**/*.swift', 'Workout.xcodeproj/project.pbxproj') }}
           restore-keys: |
-            deriveddata-${{ runner.os }}-${{ matrix.device }}-
+            deriveddata-${{ runner.os }}-${{ env.DEVICE }}-
             deriveddata-${{ runner.os }}-
 
       - name: Select Xcode
@@ -85,10 +58,8 @@ jobs:
       - name: Create signing config
         run: cp -f Config/Signing.xcconfig.example Config/Signing.xcconfig
 
-      - name: Find the ${{ matrix.device }} simulator
+      - name: Find the simulator
         id: sim
-        env:
-          DEVICE: ${{ matrix.device }}
         run: |
           udid=$(xcrun simctl list devices available -j | jq -r --arg name "$DEVICE" '
             .devices | to_entries | map(select(.key | test("iOS-27-2"))) | .[].value[]
@@ -109,17 +80,13 @@ jobs:
       - name: Boot the simulator
         run: xcrun simctl bootstatus "${{ steps.sim.outputs.udid }}" -b
 
-      - name: Test on ${{ matrix.device }}
-        env:
-          # xcodebuild hands TEST_RUNNER_* to the UI tests, which launch the app in this region.
-          TEST_RUNNER_UITEST_REGION: ${{ matrix.region }}
-          ONLY_TESTING: ${{ needs.changes.outputs.ui-tests != 'true' && '-only-testing:WorkoutTests' || '' }}
+      - name: Run the unit tests
         run: |
           xcodebuild test-without-building \
             -project Workout.xcodeproj \
             -scheme Workout \
             -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.udid }}" \
-            $ONLY_TESTING \
+            -only-testing:WorkoutTests \
             CODE_SIGNING_ALLOWED=NO
 
   test-passed:

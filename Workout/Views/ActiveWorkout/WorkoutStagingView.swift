@@ -51,21 +51,17 @@ struct WorkoutStagingView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            ScrollView {
-                VStack(spacing: 20) {
-                    if sortedExercises.isEmpty {
-                        emptyState
-                            .padding(.horizontal, 16)
-                            .transition(.opacity)
-                    } else {
-                        workoutPreview
-                            .padding(.horizontal, 16)
-                            .transition(.opacity.combined(with: .scale(scale: 0.97)))
-                    }
+            if sortedExercises.isEmpty {
+                ScrollView {
+                    emptyState
+                        .padding(.horizontal, 16)
+                        .padding(.top, 16)
                 }
-                .padding(.top, 16)
+                .transition(.opacity)
+            } else {
+                workoutPreview
+                    .transition(.opacity.combined(with: .scale(scale: 0.97)))
             }
-            .background(AppStyle.Colors.background)
 
             if !sortedExercises.isEmpty && !coordinator.isActive {
                 Button {
@@ -224,37 +220,30 @@ struct WorkoutStagingView: View {
     }
 
     private var workoutPreview: some View {
-        VStack(spacing: 16) {
+        // The List scrolls the whole page, so every row gets the height its text needs.
+        List {
             headerCard
+                .cardListRow(bottom: 16)
 
-            // Non-scrolling List (the outer ScrollView still owns scroll) purely to get native
-            // .swipeActions — same delete mechanism/shape as TemplateEditorView's exercise rows.
-            List {
-                ForEach(sortedExercises, id: \.id) { te in
-                    exerciseRow(te)
-                        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                            Button(role: .destructive) {
-                                deleteExercise(te)
-                            } label: {
-                                Label("Delete", systemImage: "trash")
-                            }
-                            .tint(.red)
+            ForEach(sortedExercises, id: \.id) { te in
+                exerciseRow(te)
+                    .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                        Button(role: .destructive) {
+                            deleteExercise(te)
+                        } label: {
+                            Label("Delete", systemImage: "trash")
                         }
-                        .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 6, trailing: 0))
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
-                }
+                        .tint(.red)
+                    }
+                    .cardListRow(bottom: 6)
             }
-            .listStyle(.plain)
-            .scrollContentBackground(.hidden)
-            .scrollDisabled(true)
-            .frame(height: CGFloat(sortedExercises.count) * 74)
 
             AddExerciseButton {
                 showAddExercise = true
             }
-
+            .cardListRow(top: 10)
         }
+        .cardList()
     }
 
     private var headerCard: some View {

@@ -15,12 +15,15 @@ struct AddExerciseButton: View {
 
     var body: some View {
         Button(action: action) {
-            HStack {
-                Label("Add Exercise", systemImage: "plus.circle.fill")
-                    .appFont(14, weight: .semibold)
-                    .foregroundStyle(AppStyle.Colors.brand)
+            // Not a Label: a List widens the gap after a Label's icon.
+            HStack(spacing: 8) {
+                Image(systemName: "plus.circle.fill")
+                    .accessibilityHidden(true)
+                Text("Add Exercise")
                 Spacer()
             }
+            .appFont(14, weight: .semibold)
+            .foregroundStyle(AppStyle.Colors.brand)
             .padding(.horizontal, 14)
             .padding(.vertical, 12)
             .contentShape(Rectangle())

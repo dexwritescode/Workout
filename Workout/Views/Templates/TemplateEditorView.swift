@@ -50,18 +50,20 @@ struct TemplateEditorView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(spacing: 16) {
-                    detailsSection
-                    exercisesSection
+            // The List scrolls the whole page, so every row gets the height its text needs.
+            List {
+                detailsSection
+                    .cardListRow(bottom: 16)
 
-                    AddExerciseButton {
-                        showExercisePicker = true
-                    }
-                    .accessibilityIdentifier("addExerciseInTemplateEditor")
+                exercisesSection
+
+                AddExerciseButton {
+                    showExercisePicker = true
                 }
-                .padding(16)
+                .accessibilityIdentifier("addExerciseInTemplateEditor")
+                .cardListRow(top: 10)
             }
+            .cardList()
             .background(AppStyle.Colors.background)
             .navigationTitle(existingTemplate != nil ? "Edit Template" : "New Template")
             .navigationBarTitleDisplayMode(.inline)
@@ -128,32 +130,21 @@ struct TemplateEditorView: View {
 
     // MARK: - Exercises Section
 
-    private var exercisesSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Exercises").sectionHeader()
+    @ViewBuilder private var exercisesSection: some View {
+        Text("Exercises").sectionHeader()
+            .cardListRow(bottom: 10)
 
-            // Non-scrolling List (the outer ScrollView still owns scroll) purely to get native
-            // .swipeActions — same trick used by WorkoutStagingView's exercise list.
-            List {
-                ForEach(sortedExercises, id: \.id) { te in
-                    exerciseRow(te)
-                        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                            Button(role: .destructive) {
-                                deleteExercise(te)
-                            } label: {
-                                Label("Delete", systemImage: "trash")
-                            }
-                            .tint(.red)
-                        }
-                        .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 6, trailing: 0))
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
+        ForEach(sortedExercises, id: \.id) { te in
+            exerciseRow(te)
+                .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                    Button(role: .destructive) {
+                        deleteExercise(te)
+                    } label: {
+                        Label("Delete", systemImage: "trash")
+                    }
+                    .tint(.red)
                 }
-            }
-            .listStyle(.plain)
-            .scrollContentBackground(.hidden)
-            .scrollDisabled(true)
-            .frame(height: CGFloat(max(1, sortedExercises.count)) * 74)
+                .cardListRow(bottom: 6)
         }
     }
 

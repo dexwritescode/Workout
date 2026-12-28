@@ -463,7 +463,10 @@ final class WorkoutUITests: XCTestCase {
         for _ in 0..<3 where !workoutTab.isHittable { app.swipeDown() }
         workoutTab.tap()
         loadPushDayA(app)
-        XCTAssertTrue(app.staticTexts["Barbell Squat"].waitForExistence(timeout: 5), "Push Day A should now include Barbell Squat")
+        // It's the last of seven, and the list only creates rows as they scroll into view.
+        let added = app.staticTexts["Barbell Squat"]
+        for _ in 0..<3 where !added.exists { app.swipeUp() }
+        XCTAssertTrue(added.waitForExistence(timeout: 5), "Push Day A should now include Barbell Squat")
     }
 
     @MainActor

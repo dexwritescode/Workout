@@ -366,6 +366,50 @@ final class ScreenUITests: XCTestCase {
         app.navigationBars.buttons.firstMatch.tap()
     }
 
+    /// Names long enough to wrap used to push the last card out of the list, cutting it in half.
+    @MainActor
+    func testLongExerciseNamesDontCutOffTheLastCard() throws {
+        let app = launchApp()
+        let names = ["Cable Hammer Curls - Rope Attachment", "Seated Dumbbell Palms-Up Wrist Curl",
+                     "Seated Dumbbell Palms-Down Wrist Curl", "Palms-Down Dumbbell Wrist Curl Over A Bench"]
+        app.buttons["Templates"].tap()
+        app.buttons["Manage Templates"].tap()
+        app.buttons["Add Template"].tap()
+        let addInEditor = app.buttons["addExerciseInTemplateEditor"]
+        for name in names {
+            XCTAssertTrue(addInEditor.waitForExistence(timeout: 5))
+            addInEditor.tap()
+            let search = app.textFields["Search exercises"]
+            XCTAssertTrue(search.waitForExistence(timeout: 5))
+            search.tap()
+            search.typeText(name)
+            app.staticTexts[name].firstMatch.tap()
+            XCTAssertTrue(search.waitForNonExistence(timeout: 5))
+        }
+        assertLastCard(names[3], isAbove: addInEditor, in: app)
+
+        app.textFields["Template Name"].tap()
+        app.textFields["Template Name"].typeText("Long Names")
+        app.buttons["Save"].tap()
+        XCTAssertTrue(app.staticTexts["Long Names"].waitForExistence(timeout: 5))
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Long Names"].waitForExistence(timeout: 5))
+        app.staticTexts["Long Names"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Start Workout"].waitForExistence(timeout: 5))
+        assertLastCard(names[3], isAbove: app.buttons["Add Exercise"], in: app)
+    }
+
+    /// Scrolls to the end, then checks the card ends above the Add Exercise button after it.
+    @MainActor
+    private func assertLastCard(_ name: String, isAbove add: XCUIElement, in app: XCUIApplication, line: UInt = #line) {
+        app.swipeUp()
+        let card = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 5) && add.waitForExistence(timeout: 5), line: line)
+        XCTAssertTrue(card.isHittable && add.isHittable, "Both can be reached", line: line)
+        // The rows touch, so allow a point of rounding.
+        XCTAssertLessThanOrEqual(card.frame.maxY, add.frame.minY + 1, "The last card is cut off", line: line)
+    }
+
     /// Starts Push Day A and opens its first exercise (4 sets of 8, planned at 40 kg).
     private func startBenchPress() {
         loadPushDayA(app)

@@ -667,6 +667,60 @@ final class WorkoutUITests: XCTestCase {
         XCTAssertTrue(mondayRow.label.contains("None"), "Monday should be unassigned again after clearing: \(mondayRow.label)")
     }
 
+    // MARK: - Recovery
+
+    @MainActor
+    func testRecoveryTabOnAFreshInstallShowsTheMapAndOpensMuscleGroups() throws {
+        let app = XCUIApplication()
+        app.tabBars.buttons["Recovery"].tap()
+
+        XCTAssertTrue(element(app, labelContaining: "All muscles recovered", "No workouts yet").waitForExistence(timeout: 5), "Nothing logged: the summary should say so")
+
+        tapChestOnTheBodyMap(app)
+        XCTAssertTrue(element(app, labelContaining: "Chest", "100%", "recovered").waitForExistence(timeout: 5), "Tapping the chest should show its recovery under the map")
+
+        app.buttons["Muscle Groups"].tap()
+        XCTAssertTrue(app.navigationBars["Muscle Groups"].waitForExistence(timeout: 5))
+        for name in ["Upper Body", "Chest", "Lower Body", "Abductors", "Adductors"] {
+            XCTAssertTrue(app.staticTexts[name].exists, "\(name) should be in the list")
+        }
+
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(app.buttons["Chest, Left"].waitForExistence(timeout: 5), "Back should return to the body map")
+    }
+
+    @MainActor
+    func testRecoveryTabShowsTheMusclesAWorkoutTired() throws {
+        let app = XCUIApplication()
+        loadPushDayA(app)
+        app.buttons["Start Workout"].tap()
+        app.buttons.matching(identifier: "activeWorkoutExerciseRow").firstMatch.tap()
+        // One set has to be very heavy to leave the chest below 75% recovered.
+        setWeightOfCurrentSet(app, to: "900")
+        logFirstSet(app)
+        app.navigationBars.buttons.firstMatch.tap()
+        finishAndSave(app)
+        XCTAssertTrue(app.buttons["Load Template"].waitForExistence(timeout: 10), "Saving should return to the staging view")
+
+        app.tabBars.buttons["Recovery"].tap()
+        XCTAssertTrue(element(app, labelContaining: "Recovering: Chest", "All ready").waitForExistence(timeout: 5), "The summary should name the chest first, the most tired muscle")
+
+        tapChestOnTheBodyMap(app)
+        XCTAssertTrue(element(app, labelContaining: "Chest", "%", "ready").waitForExistence(timeout: 5), "Tapping the chest should say when it will be ready")
+    }
+
+    /// The first element whose accessibility label contains every one of `parts`.
+    private func element(_ app: XCUIApplication, labelContaining parts: String...) -> XCUIElement {
+        let predicate = NSCompoundPredicate(andPredicateWithSubpredicates: parts.map { NSPredicate(format: "label CONTAINS %@", $0) })
+        return app.descendants(matching: .any).matching(predicate).firstMatch
+    }
+
+    private func tapChestOnTheBodyMap(_ app: XCUIApplication) {
+        let chest = app.buttons["Chest, Left"]
+        XCTAssertTrue(chest.waitForExistence(timeout: 5), "Expected the chest on the front of the body map")
+        chest.tap()
+    }
+
     /// Loads the seeded "Push Day A" template into the blank plan via the empty state's
     /// Load Template button, leaving the staging view ready to start.
     @MainActor

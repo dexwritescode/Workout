@@ -19,8 +19,7 @@ struct DataManagementView: View {
         sort: \WorkoutSession.startTime
     ) private var sessions: [WorkoutSession]
 
-    @State private var showExportShare = false
-    @State private var exportURL: URL?
+    @State private var export: ExportFile?
     @State private var showImportPicker = false
     @State private var importResult: String?
     @State private var showImportResult = false
@@ -135,10 +134,8 @@ struct DataManagementView: View {
         }
         .background(AppStyle.Colors.background)
         .navigationBarTitleDisplayMode(.inline)
-        .sheet(isPresented: $showExportShare) {
-            if let url = exportURL {
-                ShareSheet(items: [url])
-            }
+        .sheet(item: $export) { file in
+            ShareSheet(items: [file.url])
         }
         .fileImporter(
             isPresented: $showImportPicker,
@@ -184,9 +181,7 @@ struct DataManagementView: View {
 
     private func exportData() {
         do {
-            let url = try ExportService.exportToFile(modelContext: modelContext)
-            exportURL = url
-            showExportShare = true
+            export = ExportFile(url: try ExportService.exportToFile(modelContext: modelContext))
         } catch {
             errorMessage = error.localizedDescription
             showError = true
@@ -223,6 +218,12 @@ struct DataManagementView: View {
             showError = true
         }
     }
+}
+
+/// The backup being shared; a new one each time, so every export opens the sheet.
+private struct ExportFile: Identifiable {
+    let id = UUID()
+    let url: URL
 }
 
 /// UIKit share sheet wrapper

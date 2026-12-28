@@ -29,6 +29,8 @@ enum MuscleGroup: String, Codable, CaseIterable, Identifiable {
     case hamstrings = "Hamstrings"
     case quadriceps = "Quadriceps"
     case calves = "Calves"
+    case abductors = "Abductors"
+    case adductors = "Adductors"
     
     var id: String { rawValue }
     
@@ -36,7 +38,7 @@ enum MuscleGroup: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .chest, .shoulders, .biceps, .triceps, .forearms, .lats, .traps, .lowerBack, .neck, .abs:
             return .upperBody
-        case .glutes, .hamstrings, .quadriceps, .calves:
+        case .glutes, .hamstrings, .quadriceps, .calves, .abductors, .adductors:
             return .lowerBody
         }
     }
@@ -46,7 +48,7 @@ enum MuscleGroup: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .neck, .forearms, .calves, .abs:
             return 24 // Smaller muscles recover faster
-        case .biceps, .triceps, .shoulders, .traps:
+        case .biceps, .triceps, .shoulders, .traps, .abductors, .adductors:
             return 48 // Medium muscles
         case .chest, .lats, .lowerBack, .quadriceps, .hamstrings, .glutes:
             return 72 // Large muscles need more recovery

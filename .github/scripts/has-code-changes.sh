@@ -17,7 +17,7 @@ changed="$(git diff --name-only "$base" HEAD)"
 echo "Changed files:"
 echo "$changed"
 
-if echo "$changed" | grep -vE '(\.md$|^docs/|^Makefile$)' | grep -q .; then
+if echo "$changed" | grep -vE '(\.md$|^docs/|^Makefile$|^$)' >/dev/null; then
   echo "code=true" >> "$out"
 else
   echo "Doc-only change; skipping build and tests"

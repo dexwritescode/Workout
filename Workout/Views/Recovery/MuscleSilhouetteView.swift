@@ -5,7 +5,7 @@
 //
 //  Interactive anterior/posterior body silhouette with fatigue heatmap.
 //  Swipe left/right to toggle between front and back views.
-//  Tapping a muscle region sets selectedMuscle to highlight the list row below.
+//  Tapping a muscle region shows its recovery in a line under the map.
 //
 
 import SwiftUI
@@ -25,9 +25,9 @@ struct MuscleSilhouetteView: View {
     /// intensity 0.0 = fully recovered, 1.0 = fully fatigued.
     private var intensities: [MuscleIntensity] {
         recoveryStates.compactMap { (state) -> MuscleIntensity? in
-            guard let muscle = state.muscle else { return nil }
+            guard let bodyMuscle = state.muscle?.bodyMuscle else { return nil }
             return MuscleIntensity(
-                muscle: muscle.bodyMuscle,
+                muscle: bodyMuscle,
                 intensity: state.currentFatigue
             )
         }
@@ -51,6 +51,37 @@ struct MuscleSilhouetteView: View {
         )
     }
 
+    // MARK: - Selection
+
+    /// "Quadriceps · 49% · ready tomorrow" for the tapped muscle, else a hint.
+    @ViewBuilder private var selectionLine: some View {
+        if let muscle = selectedMuscle,
+           let state = recoveryStates.first(where: { $0.muscle == muscle }) {
+            let pct = state.currentRecoveryPercentage
+            let ready = RecoveryEngine.readyDate(for: state)
+                .map { "ready \(RecoverySummary.dayName($0))" } ?? "recovered"
+            HStack(spacing: 6) {
+                Circle()
+                    .fill(AppStyle.recoveryColor(pct))
+                    .frame(width: 8, height: 8)
+                    .accessibilityHidden(true)
+                Text(muscle.rawValue)
+                    .appFont(14, weight: .semibold)
+                    .foregroundStyle(AppStyle.Colors.text)
+                Text("· \(Int(pct * 100))% · \(ready)")
+                    .appFont(14)
+                    .foregroundStyle(AppStyle.Colors.textSecondary)
+            }
+            .frame(maxWidth: .infinity)
+            .accessibilityElement(children: .combine)
+        } else {
+            Text("Tap a muscle for details")
+                .appFont(13)
+                .foregroundStyle(AppStyle.Colors.textTertiary)
+                .frame(maxWidth: .infinity)
+        }
+    }
+
     // MARK: - Body
 
     var body: some View {
@@ -64,7 +95,7 @@ struct MuscleSilhouetteView: View {
                             selectedMuscle = muscle.muscleGroup
                         }
                     }
-                    .frame(height: 300)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .gesture(
                         DragGesture(minimumDistance: 30)
                             .onChanged { value in
@@ -86,6 +117,8 @@ struct MuscleSilhouetteView: View {
                     .foregroundStyle(AppStyle.Colors.textTertiary)
                     .padding(10)
             }
+
+            selectionLine
 
             // Side label + legend
             HStack(alignment: .center) {

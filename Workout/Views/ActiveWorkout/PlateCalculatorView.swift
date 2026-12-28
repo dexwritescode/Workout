@@ -28,10 +28,15 @@ struct PlateCalculatorView: View {
     private var unitLabel: String { unit.abbreviation }
 
     private var platesPerSide: [(plate: Double, count: Int)] {
-        let perSide = max(0, targetWeight - barbellWeight) / 2
-        var remaining = perSide
+        Self.platesPerSide(target: targetWeight, bar: barbellWeight, plates: availablePlates)
+    }
+
+    /// The plates for each side of the bar, heaviest first, without going over `target`.
+    /// `plates` must be sorted heaviest first.
+    static func platesPerSide(target: Double, bar: Double, plates: [Double]) -> [(plate: Double, count: Int)] {
+        var remaining = max(0, target - bar) / 2
         var result: [(plate: Double, count: Int)] = []
-        for plate in availablePlates {
+        for plate in plates {
             let count = Int(remaining / plate)
             if count > 0 {
                 result.append((plate: plate, count: count))

@@ -624,16 +624,20 @@ struct WorkoutProgressView: View {
     }
 
     private var currentStreak: Int? {
-        let calendar = Calendar.current
+        Self.streak(workoutDates: sessions.map(\.startTime))
+    }
+
+    /// Weeks in a row with a workout, counting back from this week (52 at most).
+    static func streak(workoutDates: [Date], now: Date = Date(), calendar: Calendar = .current) -> Int {
         var streak = 0
-        var checkDate = Date()
+        var checkDate = now
 
         for _ in 0..<52 {
             let weekInterval = calendar.dateInterval(of: .weekOfYear, for: checkDate)
             guard let start = weekInterval?.start else { break }
 
-            let hasWorkout = sessions.contains { session in
-                calendar.isDate(session.startTime, equalTo: start, toGranularity: .weekOfYear)
+            let hasWorkout = workoutDates.contains { date in
+                calendar.isDate(date, equalTo: start, toGranularity: .weekOfYear)
             }
 
             if hasWorkout {
@@ -655,13 +659,18 @@ struct WorkoutProgressView: View {
     }
 
     private var personalRecords: [PersonalRecord] {
+        Self.personalRecords(in: sessions, unit: userUnit)
+    }
+
+    /// Each exercise's heaviest set (more reps breaking a tie), heaviest first.
+    static func personalRecords(in sessions: [WorkoutSession], unit: WeightUnit) -> [PersonalRecord] {
         var best: [String: (weight: Double, reps: Int, date: Date)] = [:]
 
         for session in sessions {
             for ce in session.loggedExercises {
                 guard let name = ce.exercise?.name else { continue }
                 for set in ce.loggedSets {
-                    let weight = set.weight(in: userUnit)
+                    let weight = set.weight(in: unit)
                     let current = best[name]
                     if current == nil || weight > current!.weight ||
                        (weight == current!.weight && set.reps > current!.reps) {
@@ -683,13 +692,17 @@ struct WorkoutProgressView: View {
     }
 
     private var muscleVolumeData: [MuscleVolumeEntry] {
-        let cutoff = muscleVolumePeriod.cutoffDate
+        Self.muscleVolume(in: sessions, since: muscleVolumePeriod.cutoffDate, unit: userUnit)
+    }
+
+    /// Volume per muscle since `cutoff`, highest first. Secondary muscles count for half.
+    static func muscleVolume(in sessions: [WorkoutSession], since cutoff: Date, unit: WeightUnit) -> [MuscleVolumeEntry] {
         var muscleVolume: [MuscleGroup: Double] = [:]
 
         for session in sessions where session.startTime >= cutoff {
             for ce in session.completedExercises {
                 guard let exercise = ce.exercise else { continue }
-                let volume = userUnit.volume(of: ce.sets)
+                let volume = unit.volume(of: ce.sets)
                 guard volume > 0 else { continue }
                 for muscle in exercise.primaryMuscleGroups {
                     muscleVolume[muscle, default: 0] += volume
@@ -741,8 +754,13 @@ struct WorkoutProgressView: View {
     // MARK: - Heatmap Data
 
     private var heatmapGrid: [[Int]] {
-        let calendar = Calendar.current
-        let today = Date()
+        Self.heatmapGrid(workoutDates: sessions.map(\.startTime))
+    }
+
+    static func heatmapGrid(workoutDates: [Date], today: Date = Date(), calendar: Calendar = .current) -> [[Int]] {
+        // The rows are labelled Monday to Sunday, whichever day the user's weeks start on.
+        var calendar = calendar
+        calendar.firstWeekday = 2
 
         // Start from the Monday 12 weeks ago
         let weeksBack = 12
@@ -751,8 +769,8 @@ struct WorkoutProgressView: View {
 
         // Build a lookup: normalized day → session count
         var countByDay: [Date: Int] = [:]
-        for session in sessions {
-            let day = calendar.startOfDay(for: session.startTime)
+        for date in workoutDates {
+            let day = calendar.startOfDay(for: date)
             countByDay[day, default: 0] += 1
         }
 

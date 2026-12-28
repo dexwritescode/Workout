@@ -574,45 +574,6 @@ final class WorkoutUITests: XCTestCase {
         app.navigationBars.buttons.firstMatch.tap()
     }
 
-    /// On an exercise's tracking screen: logs set 1 (typing a weight if none is planned) and
-    /// skips the rest timer.
-    /// Opens the current set's weight, replaces it with `weight`, and closes the keyboard.
-    private func setWeightOfCurrentSet(_ app: XCUIApplication, to weight: String, file: StaticString = #filePath, line: UInt = #line) {
-        let current = app.descendants(matching: .any)["currentSetWeight"]
-        XCTAssertTrue(current.waitForExistence(timeout: 5), "Expected a current set to edit", file: file, line: line)
-        current.tap()
-        let field = app.textFields["setWeightInput"]
-        XCTAssertTrue(field.waitForExistence(timeout: 3))
-        let focused = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hasKeyboardFocus == true"), object: field)
-        XCTAssertEqual(XCTWaiter().wait(for: [focused], timeout: 3), .completed, "The weight field should take focus")
-        let length = (field.value as? String)?.count ?? 0
-        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: length + 2) + weight)
-        app.staticTexts["setsHeader"].tap()
-        let closed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: app.keyboards.firstMatch)
-        XCTAssertEqual(XCTWaiter().wait(for: [closed], timeout: 3), .completed, "Tapping outside should close the number pad")
-    }
-
-    private func logFirstSet(_ app: XCUIApplication) {
-        let logSet = app.buttons["Log Set"]
-        XCTAssertTrue(logSet.waitForExistence(timeout: 5))
-        if !logSet.isEnabled {
-            app.staticTexts["currentSetWeight"].tap()
-            let weight = app.textFields["setWeightInput"]
-            XCTAssertTrue(weight.waitForExistence(timeout: 2))
-            weight.tap()
-            weight.typeText("60")
-        }
-        logSet.tap()
-        if app.buttons["Skip"].waitForExistence(timeout: 3) { app.buttons["Skip"].tap() }
-    }
-
-    private func finishAndSave(_ app: XCUIApplication) {
-        XCTAssertTrue(app.buttons["Finish Workout"].waitForExistence(timeout: 5))
-        app.buttons["Finish Workout"].tap()
-        XCTAssertTrue(app.buttons["Save Workout"].waitForExistence(timeout: 5))
-        app.buttons["Save Workout"].tap()
-    }
-
     @MainActor
     func testWeeklyScheduleRowTapAssignsTemplateWithCorrectSheetTitle() throws {
         let app = XCUIApplication()
@@ -667,14 +628,51 @@ final class WorkoutUITests: XCTestCase {
         XCTAssertTrue(mondayRow.label.contains("None"), "Monday should be unassigned again after clearing: \(mondayRow.label)")
     }
 
-    /// Loads the seeded "Push Day A" template into the blank plan via the empty state's
-    /// Load Template button, leaving the staging view ready to start.
+    // MARK: - Recovery
+
     @MainActor
-    private func loadPushDayA(_ app: XCUIApplication) {
-        XCTAssertTrue(app.buttons["Load Template"].waitForExistence(timeout: 5), "Expected the blank plan with a Load Template button")
-        app.buttons["Load Template"].tap()
-        XCTAssertTrue(app.staticTexts["Push Day A"].waitForExistence(timeout: 5))
-        app.staticTexts["Push Day A"].tap()
-        XCTAssertTrue(app.buttons["Start Workout"].waitForExistence(timeout: 5), "Expected Push Day A loaded and ready to start")
+    func testRecoveryTabOnAFreshInstallShowsTheMapAndOpensMuscleGroups() throws {
+        let app = XCUIApplication()
+        app.tabBars.buttons["Recovery"].tap()
+
+        XCTAssertTrue(element(app, labelContaining: "All muscles recovered", "No workouts yet").waitForExistence(timeout: 5), "Nothing logged: the summary should say so")
+
+        tapChestOnTheBodyMap(app)
+        XCTAssertTrue(element(app, labelContaining: "Chest", "100%", "recovered").waitForExistence(timeout: 5), "Tapping the chest should show its recovery under the map")
+
+        app.buttons["Muscle Groups"].tap()
+        XCTAssertTrue(app.navigationBars["Muscle Groups"].waitForExistence(timeout: 5))
+        for name in ["Upper Body", "Chest", "Lower Body", "Abductors", "Adductors"] {
+            XCTAssertTrue(app.staticTexts[name].exists, "\(name) should be in the list")
+        }
+
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(app.buttons["Chest, Left"].waitForExistence(timeout: 5), "Back should return to the body map")
+    }
+
+    @MainActor
+    func testRecoveryTabShowsTheMusclesAWorkoutTired() throws {
+        let app = XCUIApplication()
+        loadPushDayA(app)
+        app.buttons["Start Workout"].tap()
+        app.buttons.matching(identifier: "activeWorkoutExerciseRow").firstMatch.tap()
+        // One set has to be very heavy to leave the chest below 75% recovered.
+        setWeightOfCurrentSet(app, to: "900")
+        logFirstSet(app)
+        app.navigationBars.buttons.firstMatch.tap()
+        finishAndSave(app)
+        XCTAssertTrue(app.buttons["Load Template"].waitForExistence(timeout: 10), "Saving should return to the staging view")
+
+        app.tabBars.buttons["Recovery"].tap()
+        XCTAssertTrue(element(app, labelContaining: "Recovering: Chest", "All ready").waitForExistence(timeout: 5), "The summary should name the chest first, the most tired muscle")
+
+        tapChestOnTheBodyMap(app)
+        XCTAssertTrue(element(app, labelContaining: "Chest", "%", "ready").waitForExistence(timeout: 5), "Tapping the chest should say when it will be ready")
+    }
+
+    private func tapChestOnTheBodyMap(_ app: XCUIApplication) {
+        let chest = app.buttons["Chest, Left"]
+        XCTAssertTrue(chest.waitForExistence(timeout: 5), "Expected the chest on the front of the body map")
+        chest.tap()
     }
 }

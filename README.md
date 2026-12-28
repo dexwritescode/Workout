@@ -24,8 +24,8 @@ Offline-first workout tracking app for iPhone. No account, no cloud, no subscrip
 
 **Recovery**
 - Per-muscle fatigue model updated after every session
-- Recovery dashboard with color-coded status bars
-- Interactive muscle silhouette heatmap
+- Interactive body map, front and back, colored by fatigue; tap a muscle to see when it will be ready
+- Summary of which muscles are still recovering, and a list of every muscle group
 
 **History & analytics**
 - Full session history with per-exercise set breakdown
@@ -33,16 +33,14 @@ Offline-first workout tracking app for iPhone. No account, no cloud, no subscrip
 - Weekly volume, muscle volume, 1RM trend, 12-week activity heatmap, and personal records
 
 **Exercise library**
-- 350 exercises with muscle targets, difficulty ratings, and media images
-- Searchable and filterable by muscle group and equipment
+- 876 exercises with muscle targets, difficulty ratings, instructions, and images
+- Search by name, muscle, or equipment; filter by muscle group and difficulty
 
 **Settings**
 - Weight unit (kg / lb)
-- Weekly template schedule
 - Default rest time
 - Plate configuration
 - Daily workout reminders
-- Accent theme: Forge (orange), Carbon (slate), Pulse (green)
 - Full JSON export and import
 
 ## Requirements

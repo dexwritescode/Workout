@@ -6,7 +6,8 @@ name: iOS Test
 #
 # What runs:
 #   pull request  → unit tests only, iPhone 18 Pro Max
-#   push to main  → unit + UI tests, iPhone 18 Pro Max + iPhone 17e
+#   push to main  → unit + UI tests, twice in parallel: iPhone 18 Pro Max as a Canadian phone
+#                   (starts in kg) and iPhone 17e as a US one (starts in lbs)
 # UI tests run after merge because they take ~20 minutes; run them locally (make test) before
 # pushing. A newer push to main cancels the run still going for the previous one (concurrency).
 # The app builds first and the simulator boots after (booting during the build slowed it badly).
@@ -44,10 +45,10 @@ jobs:
           EVENT: ${{ github.event_name }}
         run: |
           if [ "$EVENT" = "pull_request" ]; then
-            devices='["iPhone 18 Pro Max"]'
+            devices='[{"device":"iPhone 18 Pro Max","region":"en_CA"}]'
             ui_tests=false
           else
-            devices='["iPhone 18 Pro Max","iPhone 17e"]'
+            devices='[{"device":"iPhone 18 Pro Max","region":"en_CA"},{"device":"iPhone 17e","region":"en_US"}]'
             ui_tests=true
           fi
           echo "Testing on: $devices · UI tests: $ui_tests"
@@ -57,14 +58,14 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
   test:
-    name: Test · ${{ matrix.device }}
+    name: Test · ${{ matrix.device }} · ${{ matrix.region }}
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: xcode-27
     strategy:
       fail-fast: false
       matrix:
-        device: ${{ fromJSON(needs.changes.outputs.devices) }}
+        include: ${{ fromJSON(needs.changes.outputs.devices) }}
 
     steps:
       - uses: actions/checkout@v7
@@ -110,6 +111,8 @@ jobs:
 
       - name: Test on ${{ matrix.device }}
         env:
+          # xcodebuild hands TEST_RUNNER_* to the UI tests, which launch the app in this region.
+          TEST_RUNNER_UITEST_REGION: ${{ matrix.region }}
           ONLY_TESTING: ${{ needs.changes.outputs.ui-tests != 'true' && '-only-testing:WorkoutTests' || '' }}
         run: |
           xcodebuild test-without-building \

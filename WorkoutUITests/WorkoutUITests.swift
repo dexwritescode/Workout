@@ -10,11 +10,10 @@ import XCTest
 
 final class WorkoutUITests: XCTestCase {
 
-    override func setUpWithError() throws {
+    @MainActor
+    override func setUp() async throws {
         continueAfterFailure = false
-        let app = XCUIApplication()
-        app.launchArguments = ["--ui-testing"]
-        app.launch()
+        launchApp()
     }
 
     override func tearDownWithError() throws {
@@ -26,11 +25,8 @@ final class WorkoutUITests: XCTestCase {
         // Relaunch with a longer confirmation delay so this test can reliably observe the
         // screen despite XCUITest's ~1s accessibility-snapshot polling interval. 6s (not 3s)
         // because snapshots take several seconds each on slow CI simulators (iPhone 17e).
-        let app = XCUIApplication()
-        app.terminate()
-        app.launchArguments = ["--ui-testing"]
-        app.launchEnvironment["UITEST_SAVE_CONFIRMATION_DELAY"] = "6"
-        app.launch()
+        XCUIApplication().terminate()
+        let app = launchApp(environment: ["UITEST_SAVE_CONFIRMATION_DELAY": "6"])
 
         loadPushDayA(app)
         app.buttons["Start Workout"].tap()

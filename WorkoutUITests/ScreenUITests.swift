@@ -12,6 +12,8 @@ import XCTest
 @MainActor
 final class ScreenUITests: XCTestCase {
     private var app: XCUIApplication!
+    /// The unit this run's region starts in.
+    private let unit = Region.current.unit
 
     override func setUp() async throws {
         continueAfterFailure = false
@@ -33,71 +35,86 @@ final class ScreenUITests: XCTestCase {
 
         openTab("History")
         expect("2, Total Sets")
-        expect("960 kg, Volume")
+        expect("960 \(unit), Volume")
         let row = app.buttons["historySessionRow"]
-        XCTAssertTrue(row.label.contains("Push Day A") && row.label.contains("960 kg"), "got \(row.label)")
+        XCTAssertTrue(row.label.contains("Push Day A") && row.label.contains("960 \(unit)"), "got \(row.label)")
         row.tap()
         XCTAssertTrue(app.navigationBars["Push Day A"].waitForExistence(timeout: 5))
-        expect("Best: 60 kg × 8")
-        XCTAssertEqual(app.staticTexts.matching(NSPredicate(format: "label == '60 kg'")).count, 2, "One row for each logged set")
+        expect("Best: 60 \(unit) × 8")
+        XCTAssertEqual(app.staticTexts.matching(NSPredicate(format: "label == %@", "60 \(unit)")).count, 2, "One row for each logged set")
         back()
 
         app.buttons["progressButton"].tap()
-        expect("960 kg, Volume")
+        expect("960 \(unit), Volume")
         expect("1w, Streak")
-        expect("Chest, 960 kg")
+        expect("Chest, 960 \(unit)")
         app.buttons["Select Exercise"].firstMatch.tap()
         let bench = element(app, labelContaining: "Barbell Bench Press")
         XCTAssertTrue(bench.waitForExistence(timeout: 5), "The logged exercise is offered for the strength trend")
         bench.tap()
         XCTAssertTrue(app.buttons["Barbell Bench Press"].waitForExistence(timeout: 5), "The strength trend shows the picked exercise")
-        scrollTo(app.staticTexts["60 kg × 8"])
+        scrollTo(app.staticTexts["60 \(unit) × 8"])
     }
 
     // MARK: - Settings
 
-    func testSwitchingToPoundsConvertsLoggedWeights() throws {
+    func testANewInstallStartsInItsRegionsUnit() throws {
+        openTab("Settings")
+        let expected = Region.current == .canada ? "Kilograms (kg)" : "Pounds (lbs)"
+        XCTAssertTrue(element(app, labelContaining: expected).waitForExistence(timeout: 5), "\(Region.current) should start in \(expected)")
+    }
+
+    func testSwitchingUnitsConvertsLoggedWeights() throws {
+        // 60 in the region's unit, read back in the other one.
+        let (from, to, volume, best, lastSet) = Region.current == .canada
+            ? ("Kilograms (kg)", "Pounds (lbs)", "1.1k lbs, Volume", "Best: 132.3 lbs × 8", "132.3×8")
+            : ("Pounds (lbs)", "Kilograms (kg)", "218 kg, Volume", "Best: 27.2 kg × 8", "27.2×8")
+
         startBenchPress()
         setWeightOfCurrentSet(app, to: "60")
         logFirstSet(app)
         saveWorkoutFromTracking()
 
         openTab("Settings")
-        app.buttons.matching(NSPredicate(format: "label CONTAINS 'Kilograms'")).firstMatch.tap()
-        app.buttons["Pounds (lbs)"].tap()
+        app.buttons.matching(NSPredicate(format: "label CONTAINS %@", from)).firstMatch.tap()
+        app.buttons[to].tap()
 
         openTab("History")
-        expect("1.1k lbs, Volume")
+        expect(volume)
         app.buttons["historySessionRow"].tap()
-        expect("Best: 132.3 lbs × 8")
-        XCTAssertFalse(element(app, labelContaining: " kg").exists, "Nothing should still be in kg")
+        expect(best)
+        XCTAssertFalse(element(app, labelContaining: " \(unit)").exists, "Nothing should still be in \(unit)")
 
-        // The next workout shows the last one in pounds too.
+        // The next workout shows the last one in the new unit too.
         openTab("Workout")
         startBenchPress()
-        XCTAssertTrue(app.staticTexts["132.3×8"].waitForExistence(timeout: 5), "The last session's sets are converted")
+        XCTAssertTrue(app.staticTexts[lastSet].waitForExistence(timeout: 5), "The last session's sets are converted")
     }
 
     func testThePlateCalculatorUsesThePlatesAndBarFromSettings() throws {
+        // One plate switched off, and a target the plates left can't quite reach.
+        let (plateOff, lighterBar, target, shown) = Region.current == .canada
+            ? ("20 kg", "17.5 kg", "101", ["101 kg", "100 kg", "Bar: 20 kg", "25 kg", "15 kg", "Nearest loadable weight is 100 kg"])
+            : ("45 lbs", "40 lbs", "136", ["136 lbs", "135 lbs", "Bar: 45 lbs", "35 lbs", "10 lbs", "Nearest loadable weight is 135 lbs"])
+
         openTab("Settings")
         app.staticTexts["Plate Setup"].tap()
-        let twenty = app.buttons.matching(NSPredicate(format: "label CONTAINS '20 kg'")).firstMatch
-        XCTAssertTrue(twenty.waitForExistence(timeout: 5))
-        twenty.tap()
+        let plate = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", plateOff)).firstMatch
+        XCTAssertTrue(plate.waitForExistence(timeout: 5))
+        plate.tap()
         app.steppers.buttons["Decrement"].firstMatch.tap()
-        expect("17.5 kg")
+        expect(lighterBar)
         app.steppers.buttons["Increment"].firstMatch.tap()
 
         openTab("Workout")
         startBenchPress()
-        setWeightOfCurrentSet(app, to: "101")
+        setWeightOfCurrentSet(app, to: target)
         app.buttons["plateCalculatorButton"].tap()
         XCTAssertTrue(app.navigationBars["Plate Calculator"].waitForExistence(timeout: 5))
-        // 40 kg a side with the 20s switched off, and the last kilo can't be loaded.
-        for label in ["101 kg", "100 kg", "Bar: 20 kg", "25 kg", "15 kg", "Nearest loadable weight is 100 kg"] {
+        for label in shown {
             XCTAssertTrue(app.staticTexts[label].exists, "\(label) should show")
         }
-        XCTAssertFalse(app.staticTexts["20 kg"].exists, "The 20 kg plate is switched off")
+        XCTAssertFalse(app.staticTexts[plateOff].exists, "The \(plateOff) plate is switched off")
         app.buttons["Done"].tap()
         XCTAssertTrue(app.buttons["Log Set"].waitForExistence(timeout: 5))
     }
@@ -261,7 +278,7 @@ final class ScreenUITests: XCTestCase {
         app.staticTexts["Barbell Bench Press"].firstMatch.tap()
         app.buttons["exerciseHistoryButton"].tap()
         XCTAssertTrue(app.staticTexts["60×8"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["≈76 kg 1RM"].exists, "60 kg × 8 is an estimated 76 kg for one rep")
+        XCTAssertTrue(app.staticTexts["≈76 \(unit) 1RM"].exists, "60 × 8 is an estimated 76 for one rep")
     }
 
     // MARK: - Recovery
@@ -284,7 +301,7 @@ final class ScreenUITests: XCTestCase {
 
     func testEveryTabWorksAtTheLargestTextSize() throws {
         app.terminate()
-        app = launchApp(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+        app = launchApp(arguments: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
 
         startBenchPress()
         logFirstSet(app)
@@ -302,7 +319,7 @@ final class ScreenUITests: XCTestCase {
         scrollTo(app.buttons["historySessionRow"])
         app.buttons["historySessionRow"].tap()
         XCTAssertTrue(app.navigationBars["Push Day A"].waitForExistence(timeout: 5))
-        scrollTo(element(app, labelContaining: "Best: 40 kg × 8"))
+        scrollTo(element(app, labelContaining: "Best:", "× 8"))
 
         openTab("Exercises")
         XCTAssertTrue(app.textFields["Search exercises..."].isHittable)
@@ -330,13 +347,6 @@ final class ScreenUITests: XCTestCase {
 
     // MARK: - Steps
 
-    private func launchApp(_ arguments: [String] = []) -> XCUIApplication {
-        let app = XCUIApplication()
-        app.launchArguments = ["--ui-testing"] + arguments
-        app.launch()
-        return app
-    }
-
     private func openTab(_ name: String) {
         let tab = app.tabBars.buttons[name]
         // Scrolling down shrinks the tab bar; scrolling back up brings the tabs back.
@@ -356,7 +366,7 @@ final class ScreenUITests: XCTestCase {
         app.navigationBars.buttons.firstMatch.tap()
     }
 
-    /// Starts Push Day A and opens its first exercise (4 × 8 at 40 kg).
+    /// Starts Push Day A and opens its first exercise (4 sets of 8, planned at 40 kg).
     private func startBenchPress() {
         loadPushDayA(app)
         app.buttons["Start Workout"].tap()

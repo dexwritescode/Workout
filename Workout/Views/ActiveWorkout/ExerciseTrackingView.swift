@@ -284,9 +284,7 @@ struct ExerciseTrackingView: View {
 
             SetsListCard(rowCount: targetSets, unit: userUnit, rowContent: { i in
                 setRow(i)
-            }, onAddSet: {
-                extraSets += 1
-            })
+            }, onAddSet: addSet)
         }
     }
 
@@ -473,6 +471,13 @@ struct ExerciseTrackingView: View {
     private func beginEditing(_ i: Int, _ field: SetField) {
         editingRow = i
         focusedField = field
+    }
+
+    /// Adds a row that copies the last one.
+    private func addSet() {
+        let row = targetSets
+        drafts[row] = values(forRow: row - 1)
+        extraSets = row + 1 - templateExercise.targetSets
     }
 
     private func deleteExtraRow() {

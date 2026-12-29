@@ -113,14 +113,21 @@ struct SetsListRow: View {
 /// mid-typing ("62." stays "62." while the value is 62), and sends every edit to `value` as it's
 /// typed. An empty field is 0, and a value of 0 shows as an empty field. The text reloads from
 /// `value` only when the value changes from elsewhere, such as a cascade from the row above.
+/// Tapping into it selects the text, so typing replaces the old value.
 struct SetValueField: View {
     @Binding var value: Double
     let keyboard: UIKeyboardType
     @State private var text = ""
+    @State private var selection: TextSelection?
+    @FocusState private var isFocused: Bool
 
     var body: some View {
-        TextField("", text: $text)
+        TextField("", text: $text, selection: $selection)
             .keyboardType(keyboard)
+            .focused($isFocused)
+            .onChange(of: isFocused) { _, isFocused in
+                selection = isFocused && !text.isEmpty ? TextSelection(range: text.startIndex..<text.endIndex) : nil
+            }
             .onAppear { text = Self.format(value) }
             .onChange(of: text) { _, newText in
                 // Text that isn't a number ("6.2.") leaves the value as it was.

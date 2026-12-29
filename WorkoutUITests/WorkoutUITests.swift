@@ -203,7 +203,9 @@ final class WorkoutUITests: XCTestCase {
         weightFields.firstMatch.swipeLeft()
         app.buttons["Delete"].tap()
 
-        XCTAssertEqual(weightFields.count, initialCount, "Swipe-to-delete should remove exactly one row")
+        // The deleted row can still be sliding away.
+        let removed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "count == %d", initialCount), object: weightFields)
+        XCTAssertEqual(XCTWaiter().wait(for: [removed], timeout: 10), .completed, "Swipe-to-delete should remove exactly one row; got \(weightFields.count), expected \(initialCount)")
     }
 
     @MainActor
@@ -463,7 +465,10 @@ final class WorkoutUITests: XCTestCase {
         for _ in 0..<3 where !workoutTab.isHittable { app.swipeDown() }
         workoutTab.tap()
         loadPushDayA(app)
-        XCTAssertTrue(app.staticTexts["Barbell Squat"].waitForExistence(timeout: 5), "Push Day A should now include Barbell Squat")
+        // It's the last of seven, and the list only creates rows as they scroll into view.
+        let added = app.staticTexts["Barbell Squat"]
+        for _ in 0..<3 where !added.exists { app.swipeUp() }
+        XCTAssertTrue(added.waitForExistence(timeout: 5), "Push Day A should now include Barbell Squat")
     }
 
     @MainActor

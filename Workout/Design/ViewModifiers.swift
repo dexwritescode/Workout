@@ -75,6 +75,25 @@ extension View {
     }
 }
 
+// MARK: - Card List
+
+extension View {
+    /// A scrolling List of cards on the app background, without the system's row chrome.
+    func cardList() -> some View {
+        listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .contentMargins(.vertical, 16, for: .scrollContent)
+            .environment(\.defaultMinListRowHeight, 0)
+    }
+
+    /// One card (or header) in a `cardList()`, inset from the screen edges.
+    func cardListRow(top: CGFloat = 0, bottom: CGFloat = 0) -> some View {
+        listRowInsets(EdgeInsets(top: top, leading: 16, bottom: bottom, trailing: 16))
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+    }
+}
+
 // MARK: - Keyboard Dismissal
 
 extension View {

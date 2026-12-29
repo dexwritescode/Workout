@@ -366,6 +366,121 @@ final class ScreenUITests: XCTestCase {
         app.navigationBars.buttons.firstMatch.tap()
     }
 
+    /// The new set copies the last row, not the template's plan for the exercise.
+    @MainActor
+    func testAddingASetDuringAWorkoutCopiesTheLastRow() throws {
+        startBenchPress()
+        let future = app.buttons.matching(identifier: "futureSetRow")
+        XCTAssertTrue(future.firstMatch.waitForExistence(timeout: 5))
+        XCTAssertEqual(future.count, 3)
+        future.element(boundBy: 2).tap()
+        replaceText(of: app.textFields["setWeightInput"], with: "52.5")
+        app.textFields["setRepsInput"].tap()
+        replaceText(of: app.textFields["setRepsInput"], with: "6")
+        app.staticTexts["setsHeader"].tap()
+
+        scrollTo(app.buttons["addSetButton"])
+        app.buttons["addSetButton"].tap()
+        let added = app.buttons.matching(NSPredicate(format: "identifier == 'futureSetRow' AND label BEGINSWITH '5'")).firstMatch
+        XCTAssertTrue(added.waitForExistence(timeout: 5), "Set 5 is added")
+        XCTAssertTrue(added.label.contains("52.5") && added.label.contains("6"), "It copies set 4; got \(added.label)")
+    }
+
+    /// Tapping a weight or reps selects it, so typing replaces the old value.
+    @MainActor
+    func testTappingAWeightOrRepsSelectsItsText() throws {
+        startBenchPress()
+        app.descendants(matching: .any)["currentSetWeight"].tap()
+        let weight = app.textFields["setWeightInput"], reps = app.textFields["setRepsInput"]
+        typeOver(weight, "55")
+        reps.tap()
+        typeOver(reps, "12")
+        weight.tap()
+        typeOver(weight, "57.5")
+    }
+
+    @MainActor
+    func testTappingAWeightInTheTemplateEditorSelectsItsText() throws {
+        app.buttons["Templates"].tap()
+        app.buttons["Manage Templates"].tap()
+        app.staticTexts["Push Day A"].firstMatch.tap()
+        let bench = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Barbell Bench Press'")).firstMatch
+        XCTAssertTrue(bench.waitForExistence(timeout: 5))
+        bench.tap()
+        let weight = app.textFields.matching(identifier: "templateSetWeightField").firstMatch
+        XCTAssertTrue(weight.waitForExistence(timeout: 5))
+        weight.tap()
+        typeOver(weight, "55")
+    }
+
+    /// Types into the field that was just tapped, without deleting anything first.
+    @MainActor
+    private func typeOver(_ field: XCUIElement, _ text: String, line: UInt = #line) {
+        waitForFocus(field, line: line)
+        field.typeText(text)
+        // The value is read with its unit: "55 kg".
+        let value = field.value as? String ?? ""
+        XCTAssertTrue(value == text || value.hasPrefix(text + " "), "Typing \(text) replaces the old value; got \(value)", line: line)
+    }
+
+    /// Clears the field and types `text`.
+    @MainActor
+    private func replaceText(of field: XCUIElement, with text: String, line: UInt = #line) {
+        waitForFocus(field, line: line)
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 8) + text)
+    }
+
+    @MainActor
+    private func waitForFocus(_ field: XCUIElement, line: UInt) {
+        XCTAssertTrue(field.waitForExistence(timeout: 5), line: line)
+        let focused = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hasKeyboardFocus == true"), object: field)
+        XCTAssertEqual(XCTWaiter().wait(for: [focused], timeout: 10), .completed, "The field takes focus", line: line)
+    }
+
+    /// Names long enough to wrap used to push the last card out of the list, cutting it in half.
+    @MainActor
+    func testLongExerciseNamesDontCutOffTheLastCard() throws {
+        let app = launchApp()
+        let names = ["Cable Hammer Curls - Rope Attachment", "Seated Dumbbell Palms-Up Wrist Curl",
+                     "Seated Dumbbell Palms-Down Wrist Curl", "Palms-Down Dumbbell Wrist Curl Over A Bench"]
+        app.buttons["Templates"].tap()
+        app.buttons["Manage Templates"].tap()
+        app.buttons["Add Template"].tap()
+        let addInEditor = app.buttons["addExerciseInTemplateEditor"]
+        for name in names {
+            XCTAssertTrue(addInEditor.waitForExistence(timeout: 5))
+            addInEditor.tap()
+            let search = app.textFields["Search exercises"]
+            XCTAssertTrue(search.waitForExistence(timeout: 5))
+            search.tap()
+            search.typeText(name)
+            app.staticTexts[name].firstMatch.tap()
+            XCTAssertTrue(search.waitForNonExistence(timeout: 5))
+        }
+        assertLastCard(names[3], isAbove: addInEditor, in: app)
+
+        app.textFields["Template Name"].tap()
+        app.textFields["Template Name"].typeText("Long Names")
+        app.buttons["Save"].tap()
+        XCTAssertTrue(app.staticTexts["Long Names"].waitForExistence(timeout: 5))
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Long Names"].waitForExistence(timeout: 5))
+        app.staticTexts["Long Names"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Start Workout"].waitForExistence(timeout: 5))
+        assertLastCard(names[3], isAbove: app.buttons["Add Exercise"], in: app)
+    }
+
+    /// Scrolls to the end, then checks the card ends above the Add Exercise button after it.
+    @MainActor
+    private func assertLastCard(_ name: String, isAbove add: XCUIElement, in app: XCUIApplication, line: UInt = #line) {
+        app.swipeUp()
+        let card = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 5) && add.waitForExistence(timeout: 5), line: line)
+        XCTAssertTrue(card.isHittable && add.isHittable, "Both can be reached", line: line)
+        // The rows touch, so allow a point of rounding.
+        XCTAssertLessThanOrEqual(card.frame.maxY, add.frame.minY + 1, "The last card is cut off", line: line)
+    }
+
     /// Starts Push Day A and opens its first exercise (4 sets of 8, planned at 40 kg).
     private func startBenchPress() {
         loadPushDayA(app)

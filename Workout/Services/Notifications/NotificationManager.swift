@@ -23,6 +23,8 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
     private let reminderCategoryID = "WORKOUT_REMINDER"
     private let dailyReminderID = "daily_workout_reminder"
     private let restTimerID = "rest_timer_complete"
+    /// The last rest timer change sent to iOS; the next one waits for it.
+    @ObservationIgnored private var restTimerWork: Task<Void, Never>?
     
     private override init() {
         super.init()
@@ -96,7 +98,7 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
     /// Schedules a local notification for when the rest timer expires.
     /// Requests permission first if not yet determined. Replaces any existing rest timer notification.
     func scheduleRestTimer(endDate: Date) {
-        Task {
+        enqueueRestTimerWork { [center, restTimerID] in
             let status = await center.notificationSettings().authorizationStatus
             if status == .notDetermined {
                 _ = try? await center.requestAuthorization(options: [.alert, .sound])
@@ -115,13 +117,25 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
             let trigger = UNTimeIntervalNotificationTrigger(timeInterval: seconds, repeats: false)
             let request = UNNotificationRequest(identifier: restTimerID, content: content, trigger: trigger)
             try? await center.add(request)
-            await refreshAuthorizationStatus()
+            await self.refreshAuthorizationStatus()
         }
     }
 
     /// Cancels a pending rest timer notification (call on skip or in-app completion).
     func cancelRestTimer() {
-        center.removePendingNotificationRequests(withIdentifiers: [restTimerID])
+        enqueueRestTimerWork { [center, restTimerID] in
+            center.removePendingNotificationRequests(withIdentifiers: [restTimerID])
+        }
+    }
+
+    /// Runs rest timer changes off the main thread, because removing a request blocks until iOS
+    /// answers and would freeze the screen. One at a time, so a skip can't cancel the next timer.
+    private func enqueueRestTimerWork(_ work: @escaping @Sendable () async -> Void) {
+        let previous = restTimerWork
+        restTimerWork = Task.detached {
+            await previous?.value
+            await work()
+        }
     }
 
     /// Cancels all scheduled workout reminders.

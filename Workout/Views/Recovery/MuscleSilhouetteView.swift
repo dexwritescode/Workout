@@ -21,14 +21,14 @@ struct MuscleSilhouetteView: View {
 
     // MARK: - Derived data
 
-    /// Live fatigue values as MuscleIntensity entries.
-    /// intensity 0.0 = fully recovered, 1.0 = fully fatigued.
+    /// Live fatigue values as MuscleIntensity entries, in the same colors as the lists.
     private var intensities: [MuscleIntensity] {
         recoveryStates.compactMap { (state) -> MuscleIntensity? in
             guard let bodyMuscle = state.muscle?.bodyMuscle else { return nil }
             return MuscleIntensity(
                 muscle: bodyMuscle,
-                intensity: state.currentFatigue
+                intensity: state.currentFatigue,
+                color: AppStyle.recoveryColor(state.currentRecoveryPercentage)
             )
         }
     }
@@ -88,7 +88,7 @@ struct MuscleSilhouetteView: View {
         VStack(spacing: 10) {
             ZStack(alignment: .bottomTrailing) {
                 BodyView(gender: .male, side: side)
-                    .heatmap(intensities, colorScale: .workout)
+                    .heatmap(intensities)
                     .bodyStyle(bodyStyle)
                     .onMuscleSelected { muscle, _ in
                         withAnimation(.easeInOut(duration: 0.2)) {
@@ -124,7 +124,7 @@ struct MuscleSilhouetteView: View {
             HStack(alignment: .center) {
                 HStack(spacing: 5) {
                     Circle()
-                        .fill(AppStyle.Colors.success)
+                        .fill(AppStyle.recoveryColor(1))
                         .frame(width: 7, height: 7)
                     Text("Recovered")
                         .appFont(10, weight: .medium)
@@ -145,7 +145,7 @@ struct MuscleSilhouetteView: View {
                         .appFont(10, weight: .medium)
                         .foregroundStyle(AppStyle.Colors.textTertiary)
                     Circle()
-                        .fill(AppStyle.Colors.error)
+                        .fill(AppStyle.recoveryColor(0))
                         .frame(width: 7, height: 7)
                 }
             }

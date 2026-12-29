@@ -3,6 +3,9 @@ SCHEME  := Workout
 SIM     := iPhone 18 Pro Max
 # The other devices, tested only for a release
 RELEASE_SIMS := iPhone 18 Pro,iPhone 17e
+# VoiceOver and largest-text tests: run for a release, or with make test-accessibility
+ACCESSIBILITY := testVoiceOverReadsSetsAndNamesEveryControl testEveryTabWorksAtTheLargestTextSize
+SKIP := $(ACCESSIBILITY:%=-skip-testing:WorkoutUITests/ScreenUITests/%)
 BUNDLE  := com.example.Workout
 SHELL   := /bin/bash
 
@@ -21,15 +24,17 @@ build: ## Build for simulator (no signing required)
 		build
 
 .PHONY: test
-test: ## Full clean run, unit + UI tests on $(SIM) — once, before pushing
+test: ## Full clean run, unit + UI tests on $(SIM), without the accessibility ones — once, before pushing
 	caffeinate -i xcodebuild clean test \
 		-project $(PROJECT) \
 		-scheme $(SCHEME) \
 		-destination "platform=iOS Simulator,name=$(SIM)" \
+		$(SKIP) \
 		CODE_SIGNING_ALLOWED=NO
 
 .PHONY: test-release
-test-release: test ## Before a release: make test, then the UI tests on the other devices at once, as US phones
+test-release: SKIP :=
+test-release: test ## Before a release: every test, then the UI tests on the other devices at once, as US phones
 	@xcrun simctl list devices available | grep -q "iPhone 17e (" || xcrun simctl create "iPhone 17e" "iPhone 17e"
 	@set -o pipefail; failed=0; pids=(); IFS=, read -ra sims <<< "$(RELEASE_SIMS)"; \
 	for sim in "$${sims[@]}"; do \
@@ -57,12 +62,22 @@ test-unit: ## Unit tests only, incremental (~30s) — the loop while coding
 		CODE_SIGNING_ALLOWED=NO
 
 .PHONY: test-ui
-test-ui: ## UI tests only, incremental (~5 min)
+test-ui: ## UI tests only, incremental, without the accessibility ones
 	xcodebuild test \
 		-project $(PROJECT) \
 		-scheme $(SCHEME) \
 		-destination "platform=iOS Simulator,name=$(SIM)" \
 		-only-testing:WorkoutUITests \
+		$(SKIP) \
+		CODE_SIGNING_ALLOWED=NO
+
+.PHONY: test-accessibility
+test-accessibility: ## The VoiceOver and largest-text UI tests (~2 min) — after changing labels, layout or text sizes
+	xcodebuild test \
+		-project $(PROJECT) \
+		-scheme $(SCHEME) \
+		-destination "platform=iOS Simulator,name=$(SIM)" \
+		$(ACCESSIBILITY:%=-only-testing:WorkoutUITests/ScreenUITests/%) \
 		CODE_SIGNING_ALLOWED=NO
 
 .PHONY: walkthrough

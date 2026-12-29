@@ -4,11 +4,11 @@ name: iOS Build
 # without touching repo settings. Doc-only changes skip the compile but the gate still
 # reports, so doc-only PRs are never blocked.
 
+# Off for now: iOS Test builds the app too, and each job needs one of GitHub's scarce Macs.
+# To bring it back, restore the push and pull_request triggers, the README badge and the
+# required `build` check.
 on:
-  push:
-    branches: [ "main" ]
-  pull_request:
-    branches: [ "main" ]
+  workflow_dispatch:
 
 concurrency:
   group: build-${{ github.ref }}

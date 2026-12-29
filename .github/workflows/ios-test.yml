@@ -3,7 +3,7 @@ name: iOS Test
 # Branch protection requires only the `test-passed` gate job. Doc-only changes skip the tests
 # but the gate still reports, so doc-only PRs are never blocked.
 #
-# Runs the unit tests on pull requests and on pushes to main. UI tests run locally only
+# Builds the app and runs the unit tests on pull requests and on pushes to main. UI tests run locally only
 # (make test, before pushing): GitHub's runners are too slow for them. They are still compiled here.
 # The app builds first and the simulator boots after (booting during the build slowed it badly).
 
@@ -33,7 +33,7 @@ jobs:
         run: .github/scripts/has-code-changes.sh "${{ github.event.pull_request.base.sha || github.event.before }}"
 
   test:
-    name: Unit tests
+    name: Build and unit tests
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: xcode-27

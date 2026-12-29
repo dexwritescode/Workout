@@ -57,6 +57,20 @@ struct ContentView: View {
                 ActiveWorkoutView()
             }
         }
+        .alert(
+            "Pick up where you left off?",
+            isPresented: Binding(get: { coordinator.unfinishedWorkout != nil }, set: { _ in }),
+            presenting: coordinator.unfinishedWorkout
+        ) { workout in
+            // The cancel role keeps iOS from adding its own Cancel button, which would do neither.
+            Button("Resume", role: .cancel) { coordinator.resumeUnfinishedWorkout() }
+            if workout.hasLoggedSets {
+                Button("Save What I Logged") { coordinator.saveUnfinishedWorkout() }
+            }
+            Button("Discard", role: .destructive) { coordinator.discardUnfinishedWorkout() }
+        } message: { workout in
+            Text(workout.unfinishedDescription)
+        }
     }
 }
 

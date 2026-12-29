@@ -98,15 +98,15 @@ struct RecoveryEngine {
     // MARK: - Update Recovery States After Workout
     
     /// Updates all MuscleRecoveryState records after a workout completes.
-    /// Decays existing fatigue to current time, then adds new fatigue from the session.
+    /// Decays existing fatigue to when the workout ended, then adds new fatigue from the session.
     static func updateRecoveryStates(for session: WorkoutSession, modelContext: ModelContext) {
         let fatigueDeltas = calculateFatigueDeltas(for: session)
         guard !fatigueDeltas.isEmpty else { return }
         
-        let now = Date()
-        
         for (muscle, fatigueDelta) in fatigueDeltas {
             let state = fetchOrCreateState(for: muscle, modelContext: modelContext)
+            // A workout saved late ended a while ago. Never before the last update, or in the future.
+            let now = min(Date(), max(session.endTime ?? Date(), state.lastUpdated))
             
             // Decay existing fatigue to "now"
             let decayedFatigue = currentFatigue(

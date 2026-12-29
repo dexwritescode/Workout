@@ -51,6 +51,64 @@ final class ActiveWorkoutViewModel {
         self.modelContext = modelContext
     }
 
+    /// Picks up a session that was never finished because the app was closed. Its exercises are
+    /// the unattached copies `startWorkout()` and `addExercise()` made, matched back in order.
+    private init(resuming session: WorkoutSession, modelContext: ModelContext) {
+        self.sessionName = session.displayName
+        self.modelContext = modelContext
+        self.session = session
+        self.state = .inProgress
+
+        // The plan it was started from, so saving clears it as usual. Not if it's been replaced.
+        let draft = WorkoutTemplate.existingStagingTemplate(kind: .workoutStaging, in: modelContext)
+        self.template = draft?.name == session.displayName && draft?.sourceTemplateID == session.template?.id ? draft : nil
+
+        var copies = ((try? modelContext.fetch(FetchDescriptor<TemplateExercise>(predicate: #Predicate { $0.template == nil }))) ?? [])
+            .sorted { $0.order < $1.order }
+        for completed in sortedCompletedExercises {
+            let copy: TemplateExercise
+            if let match = copies.firstIndex(where: { $0.exercise?.id == completed.exercise?.id }) {
+                copy = copies.remove(at: match)
+            } else {
+                copy = TemplateExercise(order: completed.order, targetSets: 3, targetReps: 10)
+                copy.exercise = completed.exercise
+                modelContext.insert(copy)
+            }
+            copy.order = completed.order
+            sessionExercises.append(copy)
+        }
+        let completed = sortedCompletedExercises
+        currentExerciseIndex = sessionExercises.indices.first { completed[$0].loggedSets.count < sessionExercises[$0].targetSets }
+            ?? max(0, sessionExercises.count - 1)
+    }
+
+    /// The latest workout that was started but never finished or cancelled, if any.
+    static func unfinished(in context: ModelContext) -> ActiveWorkoutViewModel? {
+        var descriptor = FetchDescriptor<WorkoutSession>(
+            predicate: #Predicate { !$0.isCompleted },
+            sortBy: [SortDescriptor(\.startTime, order: .reverse)]
+        )
+        descriptor.fetchLimit = 1
+        guard let session = try? context.fetch(descriptor).first else { return nil }
+        return ActiveWorkoutViewModel(resuming: session, modelContext: context)
+    }
+
+    /// When the last set was logged, or the workout started if none was.
+    var lastActivity: Date {
+        session?.loggedSets.compactMap(\.completedAt).max() ?? session?.startTime ?? Date()
+    }
+
+    var hasLoggedSets: Bool { !(session?.loggedSets.isEmpty ?? true) }
+
+    /// "Pull Day: 7 sets logged, last one 4 hours ago."
+    var unfinishedDescription: String {
+        let count = session?.loggedSets.count ?? 0
+        let when = lastActivity.formatted(.relative(presentation: .named))
+        return count == 0
+            ? "\(sessionName): started \(when), no sets logged."
+            : "\(sessionName): \(count) \(count == 1 ? "set" : "sets") logged, last one \(when)."
+    }
+
     // MARK: - Session Lifecycle
     
     /// Starts a new workout session, creating CompletedExercise entries for each template exercise
@@ -90,12 +148,14 @@ final class ActiveWorkoutViewModel {
         session = newSession
         currentExerciseIndex = 0
         state = .inProgress
+        // Saved right away, so the workout can be picked up again if the app is closed.
+        try? modelContext.save()
     }
     
     /// Finishes the current workout session
-    func finishWorkout() {
+    func finishWorkout(at end: Date = Date()) {
         guard let session, state == .inProgress else { return }
-        session.endTime = Date()
+        session.endTime = end
         session.isCompleted = true
         for exercise in session.completedExercises { exercise.renumberLoggedSets() }
         state = .finished
@@ -130,7 +190,8 @@ final class ActiveWorkoutViewModel {
         modelContext.delete(ce)
 
         if index < sessionExercises.count {
-            sessionExercises.remove(at: index)
+            // Deleted, not just dropped: a leftover copy could be matched when resuming.
+            modelContext.delete(sessionExercises.remove(at: index))
         } else {
             let adhocIndex = index - sessionExercises.count
             if adhocIndex < adhocExercises.count {
@@ -155,6 +216,7 @@ final class ActiveWorkoutViewModel {
         sessionExercises = []
         guard let session else { return }
         modelContext.delete(session)
+        try? modelContext.save()
         self.session = nil
         state = .notStarted
     }
@@ -272,6 +334,8 @@ final class ActiveWorkoutViewModel {
             template.sourceTemplateID = nil
             template.autoLoadedForWeekday = nil
         }
+        // Written now: an autosave can come too late if the app is closed right after.
+        try? modelContext.save()
     }
 
     /// Discards the workout by deleting the session
@@ -285,6 +349,7 @@ final class ActiveWorkoutViewModel {
         sessionExercises = []
         guard let session else { return }
         modelContext.delete(session)
+        try? modelContext.save()
         self.session = nil
     }
     

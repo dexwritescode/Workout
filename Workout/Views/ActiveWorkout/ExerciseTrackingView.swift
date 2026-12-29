@@ -526,6 +526,7 @@ struct ExerciseTrackingView: View {
         newSet.completedExercise = completedExercise
         modelContext.insert(newSet)
         completedExercise.sets.append(newSet)
+        try? modelContext.save()
         drafts[i] = nil
 
         if allSetsComplete {

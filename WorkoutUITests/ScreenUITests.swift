@@ -366,6 +366,51 @@ final class ScreenUITests: XCTestCase {
         app.navigationBars.buttons.firstMatch.tap()
     }
 
+    // MARK: - App closed mid-workout
+
+    @MainActor
+    func testReopeningTheAppGoesStraightBackIntoTheWorkout() throws {
+        closeTheAppMidWorkout(resumeWithin: nil)
+        XCTAssertTrue(app.buttons["Finish Workout"].waitForExistence(timeout: 10), "The workout reopens by itself")
+        app.buttons.matching(identifier: "activeWorkoutExerciseRow").firstMatch.tap()
+        let header = app.staticTexts["setsHeader"]
+        XCTAssertTrue(header.waitForExistence(timeout: 5))
+        XCTAssertTrue(header.label.contains("1/4"), "The logged set is still there; got \(header.label)")
+        app.navigationBars.buttons.firstMatch.tap()
+        finishAndSave(app)
+        XCTAssertTrue(app.buttons["Finish Workout"].waitForNonExistence(timeout: 10))
+    }
+
+    @MainActor
+    func testReopeningTheAppMuchLaterAsksAndCanSaveWhatWasLogged() throws {
+        closeTheAppMidWorkout(resumeWithin: "0")
+        let alert = app.alerts["Pick up where you left off?"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 10))
+        XCTAssertTrue(alert.buttons["Resume"].exists && alert.buttons["Discard"].exists)
+        XCTAssertFalse(alert.buttons["Cancel"].exists, "Every button decides what happens to the workout")
+        alert.buttons["Save What I Logged"].tap()
+        XCTAssertTrue(alert.waitForNonExistence(timeout: 5))
+        openTab("History")
+        XCTAssertTrue(app.buttons["historySessionRow"].waitForExistence(timeout: 5), "The logged set is saved as a workout")
+
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(app.buttons["Load Template"].waitForExistence(timeout: 10), "It opens on a blank plan")
+        XCTAssertFalse(alert.exists, "A saved workout isn't offered again")
+    }
+
+    /// Logs one set of Push Day A, closes the app and opens it again with the same store.
+    @MainActor
+    private func closeTheAppMidWorkout(resumeWithin: String?) {
+        var environment = ["UITEST_STORE": "resume-\(UUID().uuidString).store"]
+        environment["UITEST_RESUME_WITHIN"] = resumeWithin
+        app = launchApp(environment: environment)
+        startBenchPress()
+        logFirstSet(app)
+        app.terminate()
+        app.launch()
+    }
+
     /// The new set copies the last row, not the template's plan for the exercise.
     @MainActor
     func testAddingASetDuringAWorkoutCopiesTheLastRow() throws {

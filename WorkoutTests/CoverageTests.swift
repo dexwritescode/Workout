@@ -377,6 +377,126 @@ struct WorkoutInProgressTests {
     }
 }
 
+// MARK: - Unfinished workout
+
+@Suite("Workout the app was closed in the middle of")
+@MainActor
+struct UnfinishedWorkoutTests {
+    /// Starts "Pull Day" from the staged plan (A: 2 sets, B: 3, C: 1), adds D, removes B, and
+    /// logs one set of A at `loggedAt`. Then forgets the coordinator, as closing the app does.
+    private func leaveUnfinished(in context: ModelContext, loggedAt: Date?) throws -> WorkoutTemplate {
+        let template = WorkoutTemplate(name: "Pull Day")
+        context.insert(template)
+        for (index, plan) in [("A", 2), ("B", 3), ("C", 1)].enumerated() {
+            let planned = TemplateExercise(order: index, targetSets: plan.1, targetReps: 10)
+            planned.exercise = addExercise(plan.0, to: context)
+            planned.template = template
+            context.insert(planned)
+        }
+        let draft = WorkoutTemplate.stagingTemplate(kind: .workoutStaging, in: context)
+        draft.loadExercises(from: template, context: context)
+
+        let coordinator = ActiveWorkoutCoordinator()
+        coordinator.start(template: draft, modelContext: context)
+        let workout = try #require(coordinator.viewModel)
+        workout.addExercise(addExercise("D", to: context))
+        workout.removeExercise(at: 1)
+        if let loggedAt {
+            workout.session?.startTime = loggedAt.addingTimeInterval(-600)
+            let set = ExerciseSet(setNumber: 1, weight: 50, reps: 10, isCompleted: true)
+            set.completedAt = loggedAt
+            set.completedExercise = workout.sortedCompletedExercises[0]
+            context.insert(set)
+        }
+        try context.save()
+        return draft
+    }
+
+    private func hoursAgo(_ hours: Double) -> Date { Date(timeIntervalSinceNow: -hours * 3600) }
+
+    @Test("closed a few hours ago: goes straight back in, with the same exercises, plan and sets")
+    func reopens() throws {
+        let container = try makeStore()
+        let context = container.mainContext
+        _ = try leaveUnfinished(in: context, loggedAt: hoursAgo(3))
+
+        let coordinator = ActiveWorkoutCoordinator()
+        coordinator.restoreUnfinishedWorkout(modelContext: context)
+        #expect(coordinator.isPresented && coordinator.unfinishedWorkout == nil)
+        let workout = try #require(coordinator.viewModel)
+        #expect(workout.sessionName == "Pull Day" && workout.state == .inProgress)
+        #expect(workout.allTemplateExercises.map { $0.exercise?.name } == ["A", "C", "D"])
+        #expect(workout.sortedCompletedExercises.map { $0.exercise?.name } == ["A", "C", "D"])
+        #expect(workout.allTemplateExercises.map(\.targetSets) == [2, 1, 3])
+        #expect(workout.currentExerciseIndex == 0)
+        #expect(workout.session?.loggedSets.count == 1)
+    }
+
+    @Test("closed longer ago: asks first, and resuming opens it")
+    func asks() throws {
+        let container = try makeStore()
+        let context = container.mainContext
+        _ = try leaveUnfinished(in: context, loggedAt: hoursAgo(5))
+
+        let coordinator = ActiveWorkoutCoordinator()
+        coordinator.restoreUnfinishedWorkout(modelContext: context)
+        #expect(!coordinator.isActive)
+        #expect(coordinator.unfinishedWorkout?.unfinishedDescription == "Pull Day: 1 set logged, last one 5 hours ago.")
+        coordinator.resumeUnfinishedWorkout()
+        #expect(coordinator.isActive && coordinator.isPresented && coordinator.unfinishedWorkout == nil)
+    }
+
+    @Test("saving what was logged ends the workout, and its recovery, at the last set")
+    func saves() throws {
+        let container = try makeStore()
+        let context = container.mainContext
+        let lastSet = hoursAgo(30)
+        let draft = try leaveUnfinished(in: context, loggedAt: lastSet)
+        let chest = MuscleRecoveryState(muscleGroup: .chest)
+        chest.lastUpdated = hoursAgo(100)
+        context.insert(chest)
+
+        let coordinator = ActiveWorkoutCoordinator()
+        coordinator.restoreUnfinishedWorkout(modelContext: context)
+        coordinator.saveUnfinishedWorkout()
+        let session = try #require(try context.fetch(FetchDescriptor<WorkoutSession>()).first)
+        #expect(session.isCompleted && session.endTime == lastSet && session.duration == 600)
+        #expect(chest.lastWorkedDate == lastSet && chest.fatigueLevel > 0)
+        #expect(draft.exercises.isEmpty, "The staged plan is used up, like after any workout")
+        #expect(!coordinator.isActive && coordinator.unfinishedWorkout == nil)
+
+        let next = ActiveWorkoutCoordinator()
+        next.restoreUnfinishedWorkout(modelContext: context)
+        #expect(!next.isActive && next.unfinishedWorkout == nil)
+    }
+
+    @Test("discarding deletes the workout and keeps the plan")
+    func discards() throws {
+        let container = try makeStore()
+        let context = container.mainContext
+        let draft = try leaveUnfinished(in: context, loggedAt: hoursAgo(5))
+
+        let coordinator = ActiveWorkoutCoordinator()
+        coordinator.restoreUnfinishedWorkout(modelContext: context)
+        coordinator.discardUnfinishedWorkout()
+        try context.save()
+        #expect(try context.fetchCount(FetchDescriptor<WorkoutSession>()) == 0)
+        #expect(try context.fetchCount(FetchDescriptor<TemplateExercise>(predicate: #Predicate { $0.template == nil })) == 0)
+        #expect(draft.exercises.count == 3)
+    }
+
+    @Test("with no sets logged, it counts from the start and has nothing to save")
+    func nothingLogged() throws {
+        let container = try makeStore()
+        let context = container.mainContext
+        _ = try leaveUnfinished(in: context, loggedAt: nil)
+
+        let coordinator = ActiveWorkoutCoordinator()
+        coordinator.restoreUnfinishedWorkout(modelContext: context, now: Date(timeIntervalSinceNow: 5 * 3600))
+        #expect(coordinator.unfinishedWorkout?.hasLoggedSets == false)
+    }
+}
+
 // MARK: - Saved fatigue
 
 @Suite("Saved fatigue")

@@ -24,7 +24,7 @@ final class ScreenUITests: XCTestCase {
 
     func testASavedWorkoutShowsInHistoryAndProgress() throws {
         openTab("History")
-        XCTAssertTrue(app.staticTexts["No Workouts Yet"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["No Workouts Yet"].appears(within: 5))
 
         openTab("Workout")
         startBenchPress()
@@ -39,7 +39,7 @@ final class ScreenUITests: XCTestCase {
         let row = app.buttons["historySessionRow"]
         XCTAssertTrue(row.label.contains("Push Day A") && row.label.contains("960 \(unit)"), "got \(row.label)")
         row.tap()
-        XCTAssertTrue(app.navigationBars["Push Day A"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Push Day A"].appears(within: 5))
         expect("Best: 60 \(unit) × 8")
         XCTAssertEqual(app.staticTexts.matching(NSPredicate(format: "label == %@", "60 \(unit)")).count, 2, "One row for each logged set")
         back()
@@ -50,9 +50,9 @@ final class ScreenUITests: XCTestCase {
         expect("Chest, 960 \(unit)")
         app.buttons["Select Exercise"].firstMatch.tap()
         let bench = element(app, labelContaining: "Barbell Bench Press")
-        XCTAssertTrue(bench.waitForExistence(timeout: 5), "The logged exercise is offered for the strength trend")
+        XCTAssertTrue(bench.appears(within: 5), "The logged exercise is offered for the strength trend")
         bench.tap()
-        XCTAssertTrue(app.buttons["Barbell Bench Press"].waitForExistence(timeout: 5), "The strength trend shows the picked exercise")
+        XCTAssertTrue(app.buttons["Barbell Bench Press"].appears(within: 5), "The strength trend shows the picked exercise")
         scrollTo(app.staticTexts["60 \(unit) × 8"])
     }
 
@@ -61,7 +61,7 @@ final class ScreenUITests: XCTestCase {
     func testANewInstallStartsInItsRegionsUnit() throws {
         openTab("Settings")
         let expected = Region.current == .canada ? "Kilograms (kg)" : "Pounds (lbs)"
-        XCTAssertTrue(element(app, labelContaining: expected).waitForExistence(timeout: 5), "\(Region.current) should start in \(expected)")
+        XCTAssertTrue(element(app, labelContaining: expected).appears(within: 5), "\(Region.current) should start in \(expected)")
     }
 
     func testSwitchingUnitsConvertsLoggedWeights() throws {
@@ -88,7 +88,7 @@ final class ScreenUITests: XCTestCase {
         // The next workout shows the last one in the new unit too.
         openTab("Workout")
         startBenchPress()
-        XCTAssertTrue(app.staticTexts[lastSet].waitForExistence(timeout: 5), "The last session's sets are converted")
+        XCTAssertTrue(app.staticTexts[lastSet].appears(within: 5), "The last session's sets are converted")
     }
 
     func testThePlateCalculatorUsesThePlatesAndBarFromSettings() throws {
@@ -100,7 +100,7 @@ final class ScreenUITests: XCTestCase {
         openTab("Settings")
         app.staticTexts["Plate Setup"].tap()
         let plate = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", plateOff)).firstMatch
-        XCTAssertTrue(plate.waitForExistence(timeout: 5))
+        XCTAssertTrue(plate.appears(within: 5))
         plate.tap()
         app.steppers.buttons["Decrement"].firstMatch.tap()
         expect(lighterBar)
@@ -110,41 +110,41 @@ final class ScreenUITests: XCTestCase {
         startBenchPress()
         setWeightOfCurrentSet(app, to: target)
         app.buttons["plateCalculatorButton"].tap()
-        XCTAssertTrue(app.navigationBars["Plate Calculator"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Plate Calculator"].appears(within: 5))
         for label in shown {
             XCTAssertTrue(app.staticTexts[label].exists, "\(label) should show")
         }
         XCTAssertFalse(app.staticTexts[plateOff].exists, "The \(plateOff) plate is switched off")
         app.buttons["Done"].tap()
-        XCTAssertTrue(app.buttons["Log Set"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Log Set"].appears(within: 5))
     }
 
     func testTheDefaultRestTimeAppliesToAnExerciseAddedDuringAWorkout() throws {
         openTab("Settings")
         app.buttons["restTimeField"].tap()
         let wheel = app.pickerWheels.firstMatch
-        XCTAssertTrue(wheel.waitForExistence(timeout: 5))
+        XCTAssertTrue(wheel.appears(within: 5))
         wheel.adjust(toPickerWheelValue: "0:45")
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).tap()
-        XCTAssertTrue(wheel.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(wheel.disappears(within: 5))
         XCTAssertEqual(app.buttons["restTimeField"].label, "0:45")
 
         openTab("Workout")
         loadPushDayA(app)
         app.buttons["Start Workout"].tap()
-        XCTAssertTrue(app.buttons["Finish Workout"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Finish Workout"].appears(within: 5))
         // The staging view under the workout has an Add Exercise button too.
         app.buttons.matching(identifier: "Add Exercise").allElementsBoundByIndex.last(where: \.isHittable)?.tap()
         let search = app.textFields["Search exercises"]
-        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        XCTAssertTrue(search.appears(within: 5))
         search.tap()
         search.typeText("Atlas Stones")
         app.staticTexts["Atlas Stones"].firstMatch.tap()
         let added = app.buttons.matching(identifier: "activeWorkoutExerciseRow").matching(NSPredicate(format: "label CONTAINS 'Atlas Stones'")).firstMatch
-        XCTAssertTrue(added.waitForExistence(timeout: 5))
+        XCTAssertTrue(added.appears(within: 5))
         scrollTo(added)
         added.tap()
-        XCTAssertTrue(app.buttons["restTimeField"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["restTimeField"].appears(within: 5))
         XCTAssertTrue(app.buttons["restTimeField"].label.contains("0:45"), "got \(app.buttons["restTimeField"].label)")
     }
 
@@ -154,22 +154,22 @@ final class ScreenUITests: XCTestCase {
         openTab("Settings")
         app.staticTexts["Workout Reminders"].tap()
         let toggle = app.switches.firstMatch
-        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        XCTAssertTrue(toggle.appears(within: 5))
         XCTAssertEqual(toggle.value as? String, "0")
         XCTAssertFalse(app.datePickers.firstMatch.exists, "No time to pick while reminders are off")
 
         toggle.tap()
         let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.buttons["Allow"]
-        if allow.waitForExistence(timeout: 3) { allow.tap() }
+        if allow.appears(within: 3) { allow.tap() }
 
         let denied = app.alerts["Notifications Disabled"]
-        if denied.waitForExistence(timeout: 3) {
+        if denied.appears(within: 3) {
             denied.buttons["Cancel"].tap()
             XCTAssertEqual(toggle.value as? String, "0", "Reminders stay off without permission")
         } else {
-            XCTAssertTrue(app.datePickers.firstMatch.waitForExistence(timeout: 5), "Turning reminders on shows their time")
+            XCTAssertTrue(app.datePickers.firstMatch.appears(within: 5), "Turning reminders on shows their time")
             toggle.tap()
-            XCTAssertTrue(app.datePickers.firstMatch.waitForNonExistence(timeout: 5))
+            XCTAssertTrue(app.datePickers.firstMatch.disappears(within: 5))
         }
     }
 
@@ -181,7 +181,7 @@ final class ScreenUITests: XCTestCase {
         expect("Exports all 0 completed workouts")
 
         app.buttons["Export Workout Data"].tap()
-        XCTAssertTrue(element(app, labelContaining: "workout-export").waitForExistence(timeout: 15), "The share sheet should offer the backup file")
+        XCTAssertTrue(element(app, labelContaining: "workout-export").appears(within: 15), "The share sheet should offer the backup file")
     }
 
     func testImportOpensTheFilePickerAndCancellingIsNotAnError() throws {
@@ -190,9 +190,9 @@ final class ScreenUITests: XCTestCase {
         app.staticTexts["Export & Import"].tap()
         app.buttons["Import from File"].tap()
         let cancel = app.buttons["Cancel"].firstMatch
-        XCTAssertTrue(cancel.waitForExistence(timeout: 15), "Import should open the file picker")
+        XCTAssertTrue(cancel.appears(within: 15), "Import should open the file picker")
         cancel.tap()
-        XCTAssertTrue(cancel.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(cancel.disappears(within: 5))
         XCTAssertFalse(app.alerts.firstMatch.exists, "Cancelling isn't an error")
         XCTAssertTrue(app.buttons["Import from File"].isHittable)
     }
@@ -206,14 +206,14 @@ final class ScreenUITests: XCTestCase {
 
         openTab("Recovery")
         let miniBar = app.buttons["activeWorkoutMiniBar"]
-        XCTAssertTrue(miniBar.waitForExistence(timeout: 5))
+        XCTAssertTrue(miniBar.appears(within: 5))
         XCTAssertTrue(miniBar.label.contains("Push Day A"), "got \(miniBar.label)")
         scrollTo(app.buttons["Muscle Groups"])
         app.buttons["Muscle Groups"].tap()
-        XCTAssertTrue(app.navigationBars["Muscle Groups"].waitForExistence(timeout: 5), "The mini-bar shouldn't cover the Muscle Groups row")
+        XCTAssertTrue(app.navigationBars["Muscle Groups"].appears(within: 5), "The mini-bar shouldn't cover the Muscle Groups row")
 
         miniBar.tap()
-        XCTAssertTrue(app.buttons["Finish Workout"].waitForExistence(timeout: 5), "The mini-bar reopens the workout")
+        XCTAssertTrue(app.buttons["Finish Workout"].appears(within: 5), "The mini-bar reopens the workout")
     }
 
     func testANoteCanBeAddedBeforeSaving() throws {
@@ -222,15 +222,15 @@ final class ScreenUITests: XCTestCase {
         back()
         app.buttons["Finish Workout"].tap()
         let addNote = app.buttons["Add a note"]
-        XCTAssertTrue(addNote.waitForExistence(timeout: 5))
+        XCTAssertTrue(addNote.appears(within: 5))
         scrollTo(addNote)
         addNote.tap()
-        XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.textViews.firstMatch.appears(within: 5))
         app.textViews.firstMatch.typeText("Felt strong")
         app.buttons["Done"].tap()
-        XCTAssertTrue(app.buttons["Felt strong"].waitForExistence(timeout: 5), "The note shows once it's closed")
+        XCTAssertTrue(app.buttons["Felt strong"].appears(within: 5), "The note shows once it's closed")
         app.buttons["Save Workout"].tap()
-        XCTAssertTrue(app.buttons["Load Template"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Load Template"].appears(within: 10))
     }
 
     // MARK: - Exercises
@@ -238,30 +238,30 @@ final class ScreenUITests: XCTestCase {
     func testExercisesCanBeFilteredAndAnImportedOneOpens() throws {
         openTab("Exercises")
         let filter = app.buttons["exerciseFilterMenu"]
-        XCTAssertTrue(filter.waitForExistence(timeout: 5))
+        XCTAssertTrue(filter.appears(within: 5))
         filter.tap()
         app.buttons["Muscle Group"].tap()
         // Abductors is new with the full import, near the end of a long menu.
         let abductors = app.buttons["Abductors"]
         for _ in 0..<4 where !(abductors.exists && abductors.isHittable) { app.collectionViews.firstMatch.swipeUp() }
         abductors.tap()
-        XCTAssertTrue(element(app, labelContaining: "Thigh Abductor").waitForExistence(timeout: 5))
+        XCTAssertTrue(element(app, labelContaining: "Thigh Abductor").appears(within: 5))
         XCTAssertFalse(element(app, labelContaining: "Ab Crunch Machine").exists, "Exercises for other muscles are filtered out")
         XCTAssertEqual(filter.label, "Filters, active")
         filter.tap()
         app.buttons["Clear Filters"].tap()
-        XCTAssertTrue(element(app, labelContaining: "Ab Crunch Machine").waitForExistence(timeout: 5))
+        XCTAssertTrue(element(app, labelContaining: "Ab Crunch Machine").appears(within: 5))
 
         let search = app.textFields["Search exercises..."]
         search.tap()
         search.typeText("Atlas Stones")
         app.staticTexts["Atlas Stones"].firstMatch.tap()
-        XCTAssertTrue(app.navigationBars["Atlas Stones"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Atlas Stones"].appears(within: 5))
         expect("Strongman exercise targeting lower back.")
         expect("Begin with the atlas stone between your feet.")
 
         app.buttons["exerciseHistoryButton"].tap()
-        XCTAssertTrue(app.staticTexts["No History Yet"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["No History Yet"].appears(within: 5))
     }
 
     func testAnExercisesHistoryListsItsSessions() throws {
@@ -272,12 +272,12 @@ final class ScreenUITests: XCTestCase {
 
         openTab("Exercises")
         let search = app.textFields["Search exercises..."]
-        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        XCTAssertTrue(search.appears(within: 5))
         search.tap()
         search.typeText("Barbell Bench Press")
         app.staticTexts["Barbell Bench Press"].firstMatch.tap()
         app.buttons["exerciseHistoryButton"].tap()
-        XCTAssertTrue(app.staticTexts["60×8"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["60×8"].appears(within: 5))
         XCTAssertTrue(app.staticTexts["≈76 \(unit) 1RM"].exists, "60 × 8 is an estimated 76 for one rep")
     }
 
@@ -286,15 +286,15 @@ final class ScreenUITests: XCTestCase {
     func testSwipingTheBodyMapShowsTheBack() throws {
         openTab("Recovery")
         let chest = app.buttons["Chest, Left"]
-        XCTAssertTrue(chest.waitForExistence(timeout: 5))
+        XCTAssertTrue(chest.appears(within: 5))
         swipeBodyMap()
-        XCTAssertTrue(app.staticTexts["Back"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Back"].appears(within: 5))
         let hamstrings = app.buttons["Hamstring, Left"].exists ? app.buttons["Hamstring, Left"] : app.buttons["Hamstrings, Left"]
-        XCTAssertTrue(hamstrings.waitForExistence(timeout: 5), "The back shows the hamstrings")
+        XCTAssertTrue(hamstrings.appears(within: 5), "The back shows the hamstrings")
         hamstrings.tap()
         expect("Hamstrings, · 100% · recovered")
         swipeBodyMap()
-        XCTAssertTrue(chest.waitForExistence(timeout: 5), "Swiping again returns to the front")
+        XCTAssertTrue(chest.appears(within: 5), "Swiping again returns to the front")
     }
 
     // MARK: - Accessibility
@@ -309,16 +309,16 @@ final class ScreenUITests: XCTestCase {
         saveWorkoutFromTracking()
 
         openTab("Recovery")
-        XCTAssertTrue(app.buttons["Muscle Groups"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Muscle Groups"].appears(within: 5))
         scrollTo(app.buttons["Muscle Groups"])
         app.buttons["Muscle Groups"].tap()
-        XCTAssertTrue(app.navigationBars["Muscle Groups"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Muscle Groups"].appears(within: 5))
         scrollTo(app.staticTexts["Quadriceps"])
 
         openTab("History")
         scrollTo(app.buttons["historySessionRow"])
         app.buttons["historySessionRow"].tap()
-        XCTAssertTrue(app.navigationBars["Push Day A"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Push Day A"].appears(within: 5))
         scrollTo(element(app, labelContaining: "Best:", "× 8"))
 
         openTab("Exercises")
@@ -338,7 +338,7 @@ final class ScreenUITests: XCTestCase {
         setWeightOfCurrentSet(app, to: "60")
         logFirstSet(app)
         let logged = app.buttons["completedSetRow"]
-        XCTAssertTrue(logged.waitForExistence(timeout: 5))
+        XCTAssertTrue(logged.appears(within: 5))
         XCTAssertTrue(logged.label.contains("60") && logged.label.contains("8"), "A logged set reads as one item with its weight and reps; got \(logged.label)")
         let next = app.buttons.matching(identifier: "futureSetRow").firstMatch
         XCTAssertTrue(next.label.contains("60") && next.label.contains("8"), "got \(next.label)")
@@ -350,7 +350,7 @@ final class ScreenUITests: XCTestCase {
     private func openTab(_ name: String) {
         let tab = app.tabBars.buttons[name]
         // Scrolling down shrinks the tab bar; scrolling back up brings the tabs back.
-        for _ in 0..<3 where !(tab.waitForExistence(timeout: 2) && tab.isHittable) { app.swipeDown() }
+        for _ in 0..<3 where !(tab.appears(within: 2) && tab.isHittable) { app.swipeDown() }
         tab.tap()
     }
 
@@ -371,31 +371,31 @@ final class ScreenUITests: XCTestCase {
     @MainActor
     func testReopeningTheAppGoesStraightBackIntoTheWorkout() throws {
         closeTheAppMidWorkout(resumeWithin: nil)
-        XCTAssertTrue(app.buttons["Finish Workout"].waitForExistence(timeout: 10), "The workout reopens by itself")
+        XCTAssertTrue(app.buttons["Finish Workout"].appears(within: 10), "The workout reopens by itself")
         app.buttons.matching(identifier: "activeWorkoutExerciseRow").firstMatch.tap()
         let header = app.staticTexts["setsHeader"]
-        XCTAssertTrue(header.waitForExistence(timeout: 5))
+        XCTAssertTrue(header.appears(within: 5))
         XCTAssertTrue(header.label.contains("1/4"), "The logged set is still there; got \(header.label)")
         app.navigationBars.buttons.firstMatch.tap()
         finishAndSave(app)
-        XCTAssertTrue(app.buttons["Finish Workout"].waitForNonExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Finish Workout"].disappears(within: 10))
     }
 
     @MainActor
     func testReopeningTheAppMuchLaterAsksAndCanSaveWhatWasLogged() throws {
         closeTheAppMidWorkout(resumeWithin: "0")
         let alert = app.alerts["Pick up where you left off?"]
-        XCTAssertTrue(alert.waitForExistence(timeout: 10))
+        XCTAssertTrue(alert.appears(within: 10))
         XCTAssertTrue(alert.buttons["Resume"].exists && alert.buttons["Discard"].exists)
         XCTAssertFalse(alert.buttons["Cancel"].exists, "Every button decides what happens to the workout")
         alert.buttons["Save What I Logged"].tap()
-        XCTAssertTrue(alert.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(alert.disappears(within: 5))
         openTab("History")
-        XCTAssertTrue(app.buttons["historySessionRow"].waitForExistence(timeout: 5), "The logged set is saved as a workout")
+        XCTAssertTrue(app.buttons["historySessionRow"].appears(within: 5), "The logged set is saved as a workout")
 
         app.terminate()
         app.launch()
-        XCTAssertTrue(app.buttons["Load Template"].waitForExistence(timeout: 10), "It opens on a blank plan")
+        XCTAssertTrue(app.buttons["Load Template"].appears(within: 10), "It opens on a blank plan")
         XCTAssertFalse(alert.exists, "A saved workout isn't offered again")
     }
 
@@ -416,18 +416,18 @@ final class ScreenUITests: XCTestCase {
     func testAddingASetDuringAWorkoutCopiesTheLastRow() throws {
         startBenchPress()
         let future = app.buttons.matching(identifier: "futureSetRow")
-        XCTAssertTrue(future.firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(future.firstMatch.appears(within: 5))
         XCTAssertEqual(future.count, 3)
         future.element(boundBy: 2).tap()
         replaceText(of: app.textFields["setWeightInput"], with: "52.5")
         app.textFields["setRepsInput"].tap()
         replaceText(of: app.textFields["setRepsInput"], with: "6")
-        app.staticTexts["setsHeader"].tap()
+        app.staticTexts["setsHeader"].tapWhenStill()
 
         scrollTo(app.buttons["addSetButton"])
         app.buttons["addSetButton"].tap()
         let added = app.buttons.matching(NSPredicate(format: "identifier == 'futureSetRow' AND label BEGINSWITH '5'")).firstMatch
-        XCTAssertTrue(added.waitForExistence(timeout: 5), "Set 5 is added")
+        XCTAssertTrue(added.appears(within: 5), "Set 5 is added")
         XCTAssertTrue(added.label.contains("52.5") && added.label.contains("6"), "It copies set 4; got \(added.label)")
     }
 
@@ -450,10 +450,10 @@ final class ScreenUITests: XCTestCase {
         app.buttons["Manage Templates"].tap()
         app.staticTexts["Push Day A"].firstMatch.tap()
         let bench = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Barbell Bench Press'")).firstMatch
-        XCTAssertTrue(bench.waitForExistence(timeout: 5))
+        XCTAssertTrue(bench.appears(within: 5))
         bench.tap()
         let weight = app.textFields.matching(identifier: "templateSetWeightField").firstMatch
-        XCTAssertTrue(weight.waitForExistence(timeout: 5))
+        XCTAssertTrue(weight.appears(within: 5))
         weight.tap()
         typeOver(weight, "55")
     }
@@ -477,9 +477,8 @@ final class ScreenUITests: XCTestCase {
 
     @MainActor
     private func waitForFocus(_ field: XCUIElement, line: UInt) {
-        XCTAssertTrue(field.waitForExistence(timeout: 5), line: line)
-        let focused = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hasKeyboardFocus == true"), object: field)
-        XCTAssertEqual(XCTWaiter().wait(for: [focused], timeout: 10), .completed, "The field takes focus", line: line)
+        XCTAssertTrue(field.appears(within: 5), line: line)
+        XCTAssertTrue(field.takesFocus(within: 10), "The field takes focus", line: line)
     }
 
     /// Names long enough to wrap used to push the last card out of the list, cutting it in half.
@@ -493,25 +492,25 @@ final class ScreenUITests: XCTestCase {
         app.buttons["Add Template"].tap()
         let addInEditor = app.buttons["addExerciseInTemplateEditor"]
         for name in names {
-            XCTAssertTrue(addInEditor.waitForExistence(timeout: 5))
+            XCTAssertTrue(addInEditor.appears(within: 5))
             addInEditor.tap()
             let search = app.textFields["Search exercises"]
-            XCTAssertTrue(search.waitForExistence(timeout: 5))
+            XCTAssertTrue(search.appears(within: 5))
             search.tap()
             search.typeText(name)
             app.staticTexts[name].firstMatch.tap()
-            XCTAssertTrue(search.waitForNonExistence(timeout: 5))
+            XCTAssertTrue(search.disappears(within: 5))
         }
         assertLastCard(names[3], isAbove: addInEditor, in: app)
 
         app.textFields["Template Name"].tap()
         app.textFields["Template Name"].typeText("Long Names")
         app.buttons["Save"].tap()
-        XCTAssertTrue(app.staticTexts["Long Names"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Long Names"].appears(within: 5))
         app.navigationBars.buttons.firstMatch.tap()
-        XCTAssertTrue(app.staticTexts["Long Names"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Long Names"].appears(within: 5))
         app.staticTexts["Long Names"].firstMatch.tap()
-        XCTAssertTrue(app.buttons["Start Workout"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Start Workout"].appears(within: 5))
         assertLastCard(names[3], isAbove: app.buttons["Add Exercise"], in: app)
     }
 
@@ -520,7 +519,7 @@ final class ScreenUITests: XCTestCase {
     private func assertLastCard(_ name: String, isAbove add: XCUIElement, in app: XCUIApplication, line: UInt = #line) {
         app.swipeUp()
         let card = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
-        XCTAssertTrue(card.waitForExistence(timeout: 5) && add.waitForExistence(timeout: 5), line: line)
+        XCTAssertTrue(card.appears(within: 5) && add.appears(within: 5), line: line)
         XCTAssertTrue(card.isHittable && add.isHittable, "Both can be reached", line: line)
         // The rows touch, so allow a point of rounding.
         XCTAssertLessThanOrEqual(card.frame.maxY, add.frame.minY + 1, "The last card is cut off", line: line)
@@ -531,18 +530,18 @@ final class ScreenUITests: XCTestCase {
         loadPushDayA(app)
         app.buttons["Start Workout"].tap()
         let row = app.buttons.matching(identifier: "activeWorkoutExerciseRow").firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        XCTAssertTrue(row.appears(within: 5))
         row.tap()
     }
 
     private func saveWorkoutFromTracking() {
         back()
         finishAndSave(app)
-        XCTAssertTrue(app.buttons["Load Template"].waitForExistence(timeout: 10), "Saving should return to the blank plan")
+        XCTAssertTrue(app.buttons["Load Template"].appears(within: 10), "Saving should return to the blank plan")
     }
 
     private func expect(_ text: String, file: StaticString = #filePath, line: UInt = #line) {
-        XCTAssertTrue(element(app, labelContaining: text).waitForExistence(timeout: 5), "\(text) should show", file: file, line: line)
+        XCTAssertTrue(element(app, labelContaining: text).appears(within: 5), "\(text) should show", file: file, line: line)
     }
 
     private func scrollTo(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {

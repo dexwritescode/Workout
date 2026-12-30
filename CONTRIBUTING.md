@@ -77,9 +77,11 @@ xcodebuild clean test -scheme Workout \
 Or use the Makefile (`make help` lists every target):
 
 - `make test-unit` — unit tests only, the loop while coding
-- `make test` — clean build, unit tests, and the UI tests on two simulators at once, as a Canadian and a US phone; run it before pushing
+- `make test` — clean build, unit and UI tests on an iPhone 18 Pro Max; run it before pushing
+- `make test-accessibility` — the VoiceOver and largest-text UI tests, which `make test` skips; run it after changing labels, layout or text sizes
+- `make test-release` — every test, then the UI tests on the other devices; run it before a release
 
-**Unit tests** (`WorkoutTests/`, Swift Testing) cover the models, services and the calculations behind the views, using in-memory SwiftData stores. **UI tests** (`WorkoutUITests/`, XCTest) launch the app with `--ui-testing`, which starts each run from an empty in-memory store. `make test` runs them as a Canadian phone, starting in kg, and as a US one, starting in lbs. Everywhere else they run as a Canadian phone; set `TEST_RUNNER_UITEST_REGION=en_US` for a US one.
+**Unit tests** (`WorkoutTests/`, Swift Testing) cover the models, services and the calculations behind the views, using in-memory SwiftData stores. **UI tests** (`WorkoutUITests/`, XCTest) launch the app with `--ui-testing`, which starts each run from an empty in-memory store. They run as a Canadian phone, starting in kg; `make test-release` also runs them as a US one, starting in lbs, or set `TEST_RUNNER_UITEST_REGION=en_US`.
 
 CI compiles the app and runs the unit tests on every pull request and again on `main`. It doesn't run the UI tests, so run them locally before pushing. Changes to docs alone skip CI.
 
